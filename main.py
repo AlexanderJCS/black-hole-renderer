@@ -218,6 +218,12 @@ def black_hole_ode(u, v):
 
 
 @ti.func
+def test_particle_orbital_period(r: ti.f32, r_s: ti.f32) -> ti.f32:
+    k = r / r_s
+    return 2 * tm.pi * r_s / scaled_C * tm.sqrt(k - 3)
+
+
+@ti.func
 def integrate_rk4(u, v, dphi):
     k1_u, k1_v = black_hole_ode(u, v)
     k2_u, k2_v = black_hole_ode(u + 0.5 * dphi * k1_u, v + 0.5 * dphi * k1_v)
@@ -253,7 +259,7 @@ def rand_unit_vec():
 
 
 @ti.func
-def perform_integration(u_0, v_0, max_dphi, ds_target, range_limit, max_steps, e_r, e_t) -> IntegrationResult:
+def perform_integration(u_0, v_0, max_dphi, ds_target, range_limit, max_steps, e_r, e_t, t) -> IntegrationResult:
     u, v = u_0, v_0
     phi = 0.0
     inv_photon_sphere = 1.0 / (1.5 * R_S)
@@ -287,6 +293,12 @@ def perform_integration(u_0, v_0, max_dphi, ds_target, range_limit, max_steps, e
         if sigma_a > 0.0:
             r = tm.length(coords_3d.xz)
             theta = tm.atan2(coords_3d.z, coords_3d.x)
+            
+            # period_at_radius = test_particle_orbital_period(r, R_S)
+            # orbital_period = t / period_at_radius
+            #
+            # # offset theta by the orbital period
+            # theta += orbital_period * 2 * tm.pi
             
             radial_scale = 5.0
             angular_scale = 12.5
@@ -404,26 +416,8 @@ def tonemap_aces(color):
     return tm.clamp((color * (a * color + b)) / (color * (c * color + d) + e), 0.0, 1.0)
 
 
-@ti.func
-def tonemap_agx_eotf(color: tm.vec3):
-    # Define 3x3 matrix in taichi
-    agx_mat_inv = tm.mat3(
-        1.19687900512017, -0.0528968517574562, -0.0529716355144438,
-        -0.0980208811401368, 1.15190312990417, -0.0980434501171241,
-        -0.0990297440797205, -0.0989611768448433, 1.15107367264116
-    )
-
-    val = agx_mat_inv @ color
-
-    # sRGB IEC 61966-2-1 2.2 Exponent Reference EOTF Display
-    # NOTE: We're linearizing the output here. Comment/adjust when *not* using a sRGB render target
-    val = tm.pow(val, tm.vec3(2.2))
-
-    return val
-
-
 @ti.kernel
-def render(frame_idx: ti.i32):
+def render(frame_idx: ti.i32, t: ti.f32):
     for x, y in ti.ndrange(RESOLUTION[0], RESOLUTION[1]):
         ray_origin = camera_pos[None]
         ray_dir = start_ray(x, y)
@@ -437,7 +431,7 @@ def render(frame_idx: ti.i32):
         v_0 = -tm.dot(ray_dir, e_r) / (tm.length(ray_origin) * tm.dot(ray_dir, e_t))
         
         # Keyword arguments are not supported in Taichi device functions
-        result = perform_integration(u_0, v_0, 0.01,  0.05, 60, 5000, e_r, e_t)
+        result = perform_integration(u_0, v_0, 0.01, 0.05, 60, 5000, e_r, e_t, t)
         
         u_final = result.u
         v_final = result.v
@@ -505,7 +499,7 @@ def main():
 
     frame_idx = 0
     while window.running:
-        render(frame_idx)
+        render(frame_idx, 10.0)
         tonemap()
 
         canvas.set_image(srgb_image)
