@@ -74,11 +74,12 @@ def fade(t: ti.f32) -> ti.f32:
 
 
 @ti.func
-def perlin_noise(x: ti.f32, y: ti.f32) -> ti.f32:
+def perlin_noise(x: ti.f32, y: ti.f32, y_period: ti.i32) -> ti.f32:
     """
     Calculate the Perlin noise value at the point (x, y).
     :param x: The x-coordinate
     :param y: The y-coordinate
+    :param y_period: The period of the noise in the y-direction. This allows for seamless tiling in the y-direction.
     :return: Perlin noise value at (x, y)
     """
     
@@ -87,20 +88,23 @@ def perlin_noise(x: ti.f32, y: ti.f32) -> ti.f32:
     y0 = int(tm.floor(y))
     y1 = y0 + 1
     
-    topleft_gradient = get_gradient_vector(x0, y0)
-    topright_gradient = get_gradient_vector(x1, y0)
-    bottomleft_gradient = get_gradient_vector(x0, y1)
-    bottomright_gradient = get_gradient_vector(x1, y1)
+    dx0 = x - x0
+    dx1 = x - x1
+    dy0 = y - y0
+    dy1 = y - y1
     
-    topleft_distance = tm.vec2(x - x0, y - y0)
-    topright_distance = tm.vec2(x - x1, y - y0)
-    bottomleft_distance = tm.vec2(x - x0, y - y1)
-    bottomright_distance = tm.vec2(x - x1, y - y1)
+    y0_wrapped = y0 % int(y_period)
+    y1_wrapped = y1 % int(y_period)
     
-    topleft_dot = tm.dot(topleft_gradient, topleft_distance)
-    topright_dot = tm.dot(topright_gradient, topright_distance)
-    bottomleft_dot = tm.dot(bottomleft_gradient, bottomleft_distance)
-    bottomright_dot = tm.dot(bottomright_gradient, bottomright_distance)
+    topleft_gradient = get_gradient_vector(x0, y0_wrapped)
+    topright_gradient = get_gradient_vector(x1, y0_wrapped)
+    bottomleft_gradient = get_gradient_vector(x0, y1_wrapped)
+    bottomright_gradient = get_gradient_vector(x1, y1_wrapped)
+    
+    topleft_dot = tm.dot(topleft_gradient, tm.vec2(dx0, dy0))
+    topright_dot = tm.dot(topright_gradient, tm.vec2(dx1, dy0))
+    bottomleft_dot = tm.dot(bottomleft_gradient, tm.vec2(dx0, dy1))
+    bottomright_dot = tm.dot(bottomright_gradient, tm.vec2(dx1, dy1))
     
     u = fade(x - x0)
     v = fade(y - y0)

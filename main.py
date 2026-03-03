@@ -293,6 +293,7 @@ def perform_integration(u_0, v_0, max_dphi, ds_target, range_limit, max_steps, e
         if sigma_a > 0.0:
             r = tm.length(coords_3d.xz)
             theta = tm.atan2(coords_3d.z, coords_3d.x)
+            theta_norm = (theta + tm.pi) / (2 * tm.pi)  # [0, 1)
             
             # period_at_radius = test_particle_orbital_period(r, R_S)
             # orbital_period = t / period_at_radius
@@ -301,12 +302,13 @@ def perform_integration(u_0, v_0, max_dphi, ds_target, range_limit, max_steps, e
             # theta += orbital_period * 2 * tm.pi
             
             radial_scale = 5.0
-            angular_scale = 12.5
+            angular_scale = 64  # must be an int
+            theta_period = angular_scale
             
-            noise = perlin.perlin_noise(r * radial_scale / 8, theta * angular_scale / 8)
-            noise += 0.5 * perlin.perlin_noise(r * radial_scale / 4, theta * angular_scale / 4)
-            noise += 0.25 * perlin.perlin_noise(r * radial_scale / 2, theta * angular_scale / 2)
-            noise += 0.125 * perlin.perlin_noise(r * radial_scale, theta * angular_scale)
+            noise = perlin.perlin_noise(r * radial_scale / 8, theta_norm * angular_scale / 8, theta_period / 8)
+            noise += 0.5 * perlin.perlin_noise(r * radial_scale / 4, theta_norm * angular_scale / 4, theta_period / 4)
+            noise += 0.25 * perlin.perlin_noise(r * radial_scale / 2, theta_norm * angular_scale / 2, theta_period / 2)
+            noise += 0.125 * perlin.perlin_noise(r * radial_scale, theta_norm * angular_scale, theta_period)
             noise /= 1.875  # roughly in range [-1, 1]
             noise = 0.5 * noise + 0.5
             noise = tm.max(noise, 0.0)
