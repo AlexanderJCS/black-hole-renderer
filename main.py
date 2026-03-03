@@ -7,6 +7,8 @@ import taichi.math as tm
 
 from PIL import Image
 
+from tqdm import tqdm
+
 ti.init(arch=ti.vulkan)
 
 import perlin
@@ -513,7 +515,7 @@ def main():
     OUTPUT_DIR = BASE_DIR / "output"
     OUTPUT_DIR.mkdir(exist_ok=True)
 
-    for t in np.arange(0.0, 0.125, 0.00125):
+    for t in tqdm(np.arange(0.0, 0.125, 0.00125)):
         for frame_idx in range(150):  # samples per frame
             render(frame_idx, t)
             tonemap()

@@ -1,0 +1,1 @@
+ffmpeg -framerate 30 -pattern_type glob -i "output/*.png" -c:v libx264 -crf 18 -preset slow -pix_fmt yuv420p output.mp4
