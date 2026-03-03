@@ -20,6 +20,14 @@ R_S = 1.0
 real_R_s = 2 * real_GM / real_C ** 2
 scale = R_S / real_R_s
 
+# In the simulation, seconds are not the same as real seconds. Derivation to convert to real seconds:
+# scale_v = scale_l / scale_t,
+# where l is length and t is time.
+# T_real = T_sim / scale_t = T_sim / sqrt(scale)
+# Since we want one simulation second:
+# scaled_second = 1.0 / sqrt(scale)
+sim_time_to_seconds = 1.0 / np.sqrt(scale)
+
 scaled_GM = real_GM * scale
 scaled_C = real_C * scale ** 0.5
 
@@ -218,9 +226,10 @@ def black_hole_ode(u, v):
 
 
 @ti.func
-def test_particle_orbital_period(r: ti.f32, r_s: ti.f32) -> ti.f32:
+def coordinate_orbital_period(r: ti.f32, r_s: ti.f32) -> ti.f32:
     k = r / r_s
-    return 2 * tm.pi * r_s / scaled_C * tm.sqrt(k - 3)
+    # T = (2 * sqrt(2) * pi * r_s / c) * k^1.5
+    return (2.828427 * tm.pi * r_s / scaled_C) * tm.pow(k, 1.5)
 
 
 @ti.func
@@ -292,17 +301,16 @@ def perform_integration(u_0, v_0, max_dphi, ds_target, range_limit, max_steps, e
         sigma_a = accretion_density(coords_3d, height)
         if sigma_a > 0.0:
             r = tm.length(coords_3d.xz)
-            theta = tm.atan2(coords_3d.z, coords_3d.x)
-            theta_norm = (theta + tm.pi) / (2 * tm.pi)  # [0, 1)
+            theta_radians = tm.atan2(coords_3d.z, coords_3d.x) + tm.pi  # [0, 2pi)
             
-            # period_at_radius = test_particle_orbital_period(r, R_S)
-            # orbital_period = t / period_at_radius
-            #
-            # # offset theta by the orbital period
-            # theta += orbital_period * 2 * tm.pi
+            period_at_radius = coordinate_orbital_period(r, R_S) * sim_time_to_seconds
+            rotation_radians = (t / period_at_radius) * 2 * tm.pi
+            
+            theta_moving = theta_radians + rotation_radians
+            theta_norm = (theta_moving / (2 * tm.pi)) % 1.0  # normalize to [0, 1) for tiling the noise
             
             radial_scale = 5.0
-            angular_scale = 64  # must be an int
+            angular_scale = 128  # must be an int; higher = more angular detail
             theta_period = angular_scale
             
             noise = perlin.perlin_noise(r * radial_scale / 8, theta_norm * angular_scale / 8, theta_period / 8)
@@ -501,7 +509,7 @@ def main():
 
     frame_idx = 0
     while window.running:
-        render(frame_idx, 10.0)
+        render(frame_idx, 0.001)
         tonemap()
 
         canvas.set_image(srgb_image)
