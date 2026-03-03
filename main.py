@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import numpy as np
 
 import taichi as ti
@@ -5,7 +7,7 @@ import taichi.math as tm
 
 from PIL import Image
 
-ti.init(arch=ti.gpu)
+ti.init(arch=ti.vulkan)
 
 import perlin
 
@@ -441,7 +443,7 @@ def render(frame_idx: ti.i32, t: ti.f32):
         v_0 = -tm.dot(ray_dir, e_r) / (tm.length(ray_origin) * tm.dot(ray_dir, e_t))
         
         # Keyword arguments are not supported in Taichi device functions
-        result = perform_integration(u_0, v_0, 0.01, 0.05, 60, 5000, e_r, e_t, t)
+        result = perform_integration(u_0, v_0, 0.01, 0.05, 20, 5000, e_r, e_t, t)
         
         u_final = result.u
         v_final = result.v
@@ -507,13 +509,24 @@ def main():
     window = ti.ui.Window("Black Hole Ray Tracing", RESOLUTION)
     canvas = window.get_canvas()
 
-    frame_idx = 0
-    while window.running:
-        render(frame_idx, 0.001)
-        tonemap()
+    BASE_DIR = Path(__file__).resolve().parent
+    OUTPUT_DIR = BASE_DIR / "output"
+    OUTPUT_DIR.mkdir(exist_ok=True)
 
-        canvas.set_image(srgb_image)
-        window.show()
+    for t in np.arange(0, 0.4, 0.0025):
+        for frame_idx in range(360):  # samples per frame
+            render(frame_idx, t)
+            tonemap()
+
+            canvas.set_image(srgb_image)
+            window.show()
+
+        image_cpu = np.rot90(srgb_image.to_numpy(), k=1)
+
+        # save image
+        img = Image.fromarray((image_cpu * 255).astype(np.uint8))
+        img.save(OUTPUT_DIR / f"frame_{t:04f}.png")
+
         frame_idx += 1
 
 
