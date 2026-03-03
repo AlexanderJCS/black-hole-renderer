@@ -513,8 +513,8 @@ def main():
     OUTPUT_DIR = BASE_DIR / "output"
     OUTPUT_DIR.mkdir(exist_ok=True)
 
-    for t in np.arange(0, 0.4, 0.0025):
-        for frame_idx in range(360):  # samples per frame
+    for t in np.arange(0.0, 0.125, 0.00125):
+        for frame_idx in range(150):  # samples per frame
             render(frame_idx, t)
             tonemap()
 
@@ -525,9 +525,7 @@ def main():
 
         # save image
         img = Image.fromarray((image_cpu * 255).astype(np.uint8))
-        img.save(OUTPUT_DIR / f"frame_{t:04f}.png")
-
-        frame_idx += 1
+        img.save(OUTPUT_DIR / f"frame_{t:05f}.png")
 
 
 if __name__ == "__main__":
