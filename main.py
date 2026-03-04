@@ -522,6 +522,12 @@ def main():
 
             canvas.set_image(srgb_image)
             window.show()
+            
+            if not window.running:
+                break
+
+        if not window.running:
+            break
 
         image_cpu = np.rot90(srgb_image.to_numpy(), k=1)
 

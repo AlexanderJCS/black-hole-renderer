@@ -1,3 +1,6 @@
+output/
+*.mp4
+
 .idea
 .vscode
 *.ini
