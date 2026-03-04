@@ -62,6 +62,28 @@ def rand_unit_vec():
 
 
 @ti.func
+def accretion_noise_at(theta_radians, t, r):
+    period_at_radius = relativity.coordinate_orbital_period(r, consts.R_S_NORM) / consts.TIME_SCALE
+    rotation_radians = (t / period_at_radius) * 2 * tm.pi
+    
+    theta_moving = theta_radians + rotation_radians
+    theta_norm = (theta_moving / (2 * tm.pi)) % 1.0  # normalize to [0, 1) for tiling the noise
+    
+    radial_scale = 5.0
+    angular_scale = 128  # must be an int; higher = more angular detail
+    theta_period = angular_scale
+    
+    noise = perlin.perlin_noise(r * radial_scale / 8, theta_norm * angular_scale / 8, theta_period / 8)
+    noise += 0.5 * perlin.perlin_noise(r * radial_scale / 4, theta_norm * angular_scale / 4, theta_period / 4)
+    noise += 0.25 * perlin.perlin_noise(r * radial_scale / 2, theta_norm * angular_scale / 2, theta_period / 2)
+    noise += 0.125 * perlin.perlin_noise(r * radial_scale, theta_norm * angular_scale, theta_period)
+    noise /= 1.875  # roughly in range [-1, 1]
+    noise = 0.5 * noise + 0.5
+    
+    return tm.max(noise, 0.0)
+
+
+@ti.func
 def simulate_photon(u_0, v_0, max_dphi, ds_target, range_limit, max_steps, e_r, e_t, t) -> SimulationResult:
     u, v = u_0, v_0
     phi = 0.0
@@ -97,25 +119,14 @@ def simulate_photon(u_0, v_0, max_dphi, ds_target, range_limit, max_steps, e_r, 
             r = tm.length(coords_3d.xz)
             theta_radians = tm.atan2(coords_3d.z, coords_3d.x) + tm.pi  # [0, 2pi)
             
-            period_at_radius = relativity.coordinate_orbital_period(r, consts.R_S_NORM) / consts.TIME_SCALE
-            rotation_radians = (t / period_at_radius) * 2 * tm.pi
+            # Use a flowmap-style technique to create animated noise
+            flow_period = 0.05  # .05 seconds because it doesn't get too stretched
             
-            theta_moving = theta_radians + rotation_radians
-            theta_norm = (theta_moving / (2 * tm.pi)) % 1.0  # normalize to [0, 1) for tiling the noise
+            noise_phase_1 = accretion_noise_at(theta_radians, t % flow_period, r)
+            noise_phase_2 = accretion_noise_at(theta_radians, (t + flow_period / 2) % flow_period, r)
+            phase_blend = 0.5 * (1 + tm.cos((t % flow_period) / flow_period * 2 * tm.pi))  # [0, 1] blending factor
             
-            radial_scale = 5.0
-            angular_scale = 128  # must be an int; higher = more angular detail
-            theta_period = angular_scale
-            
-            noise = perlin.perlin_noise(r * radial_scale / 8, theta_norm * angular_scale / 8, theta_period / 8)
-            noise += 0.5 * perlin.perlin_noise(r * radial_scale / 4, theta_norm * angular_scale / 4, theta_period / 4)
-            noise += 0.25 * perlin.perlin_noise(r * radial_scale / 2, theta_norm * angular_scale / 2, theta_period / 2)
-            noise += 0.125 * perlin.perlin_noise(r * radial_scale, theta_norm * angular_scale, theta_period)
-            noise /= 1.875  # roughly in range [-1, 1]
-            noise = 0.5 * noise + 0.5
-            noise = tm.max(noise, 0.0)
-            
-            sigma_a *= 5.0 * noise
+            sigma_a *= 5.0 * tm.mix(noise_phase_1, noise_phase_2, phase_blend)  # modulate density with noise
             
             sigma_s = sigma_a  # assume that scattering coefficient is the same as absorption for simplicity
             sigma_t = sigma_a + sigma_s
