@@ -17,8 +17,8 @@ LENGTH_SCALE = R_S_NORM / R_S_SI
 # scale_v = scale_l / scale_t,
 # where l is length and t is time.
 # T_real = T_sim / scale_t = T_sim / sqrt(scale)
-# Since we want one simulation second:
-# scaled_second = 1.0 / sqrt(scale)
+# Finding time scale
+# time scale = sqrt(length scale)
 TIME_SCALE = np.sqrt(LENGTH_SCALE)
 
 # -- SIMULATION UNITS --
