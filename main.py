@@ -15,11 +15,8 @@ import perlin
 import consts
 import relativity
 import sky
+import camera
 
-
-camera_pos = ti.Vector.field(3, dtype=ti.f32, shape=())  # mutable scalar vec3
-look_at = ti.Vector.field(3, dtype=ti.f32, shape=())
-fov = ti.field(dtype=ti.f32, shape=())
 
 linear_image = ti.Vector.field(3, dtype=ti.f32, shape=consts.RESOLUTION)
 srgb_image = ti.Vector.field(3, dtype=ti.f32, shape=consts.RESOLUTION)
@@ -32,17 +29,6 @@ color_linear = np.where(color_srgb <= 0.04045, color_srgb / 12.92, ((color_srgb 
 
 color_linear_gpu = ti.Vector.field(3, dtype=ti.f32, shape=color_linear.shape[0])
 color_linear_gpu.from_numpy(color_linear)
-
-
-@ti.func
-def get_camera_basis():
-    w = (camera_pos[None] - look_at[None]).normalized()
-    up = tm.vec3(0.0, 1.0, 0.0)
-    if abs(w.dot(up)) > 0.999:
-        up = tm.vec3(0.0, 0.0, 1.0)
-    u = up.cross(w).normalized()
-    v = w.cross(u)
-    return u, v, w
 
 
 @ti.func
@@ -96,34 +82,6 @@ def temp_to_intensity(temp, t_ref=12000.0, t_vis=4000.0):
     vis_factor = 1.0 - tm.exp(-temp / t_vis)
     
     return tm.pow(norm, 4.0) * vis_factor
-
-@ti.func
-def random_gaussian() -> tm.vec2:
-    # Borrowed from chapter 1 of https://nvpro-samples.github.io/vk_mini_path_tracer/extras.html
-    u1 = max(1e-38, ti.random())
-    u2 = ti.random()
-    r = tm.sqrt(-2.0 * tm.log(u1))
-    theta = 2 * tm.pi * u2
-    return r * tm.vec2(tm.cos(theta), tm.sin(theta))
-
-
-@ti.func
-def start_ray(x: int, y: int) -> tm.vec3:
-    u, v, w = get_camera_basis()
-    aspect = consts.RESOLUTION[0] / consts.RESOLUTION[1]
-    half_height = ti.tan(fov[None] / 2.0)
-    half_width = half_height * aspect
-
-    jitter = random_gaussian() * 0.375
-
-    pixel_u = (x + 0.5 + jitter.x) / consts.RESOLUTION[0]
-    pixel_v = (y + 0.5 + jitter.y) / consts.RESOLUTION[1]
-
-    horizontal = 2 * half_width * u
-    vertical = 2 * half_height * v
-    lower_left = camera_pos[None] - half_width * u - half_height * v - w
-
-    return (lower_left + pixel_u * horizontal + pixel_v * vertical - camera_pos[None]).normalized()
 
 
 @ti.func
@@ -321,8 +279,8 @@ def tonemap_aces(color):
 @ti.kernel
 def render(frame_idx: ti.i32, t: ti.f32):
     for x, y in ti.ndrange(consts.RESOLUTION[0], consts.RESOLUTION[1]):
-        ray_origin = camera_pos[None]
-        ray_dir = start_ray(x, y)
+        ray_origin = camera.camera_pos[None]
+        ray_dir = camera.start_ray(x, y)
         
         normal = tm.normalize(tm.cross(ray_origin, ray_dir))
         
@@ -362,31 +320,6 @@ def render(frame_idx: ti.i32, t: ti.f32):
 
 
 @ti.kernel
-def init():
-    # Camera positions
-    
-    # Space Telescope
-    camera_pos[None] = tm.vec3(80.0, 12.5, 0.0)
-    look_at[None] = tm.vec3(0.0, 0.0, 0.0)
-    fov[None] = tm.radians(17.5)
-    
-    # Space telescope, top-down
-    # camera_pos[None] = tm.vec3(0.0, 80, 0.0)
-    # look_at[None] = tm.vec3(0.0, 0.0, 0.0)
-    # fov[None] = tm.radians(25.0)
-    
-    # Perfectly from side, up-close, wide angle
-    # camera_pos[None] = tm.vec3(30.0, 0.0, 0.0)
-    # look_at[None] = tm.vec3(0.0, 0.0, 0.0)
-    # fov[None] = tm.radians(90.0)
-    
-    # Up close
-    # camera_pos[None] = tm.vec3(5.0, 0.75, 0.0)
-    # look_at[None] = camera_pos[None] + tm.vec3(-0.5, -0.3, 1)
-    # fov[None] = tm.radians(45.0)
-
-
-@ti.kernel
 def tonemap():
     for x, y in ti.ndrange(consts.RESOLUTION[0], consts.RESOLUTION[1]):
         color = linear_image[x, y]
@@ -394,14 +327,14 @@ def tonemap():
 
 
 def main():
-    init()
+    camera.init_camera()
 
     window = ti.ui.Window("Black Hole Ray Tracing", consts.RESOLUTION)
     canvas = window.get_canvas()
 
-    BASE_DIR = Path(__file__).resolve().parent
-    OUTPUT_DIR = BASE_DIR / "output"
-    OUTPUT_DIR.mkdir(exist_ok=True)
+    base_dir = Path(__file__).resolve().parent
+    output_dir = base_dir / "output"
+    output_dir.mkdir(exist_ok=True)
 
     for t in tqdm(np.arange(0.0, 0.125, 0.00125)):
         for frame_idx in range(150):  # samples per frame
@@ -421,7 +354,7 @@ def main():
 
         # save image
         img = Image.fromarray((image_cpu * 255).astype(np.uint8))
-        img.save(OUTPUT_DIR / f"frame_{t:05f}.png")
+        img.save(output_dir / f"frame_{t:05f}.png")
 
 
 if __name__ == "__main__":
