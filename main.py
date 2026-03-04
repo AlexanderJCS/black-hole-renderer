@@ -13,6 +13,7 @@ ti.init(arch=ti.vulkan)
 
 import perlin
 import consts
+import relativity
 
 
 camera_pos = ti.Vector.field(3, dtype=ti.f32, shape=())  # mutable scalar vec3
@@ -107,27 +108,6 @@ def accretion_density(pos: ti.types.vector(3, dtype=ti.f32), height):
 
 
 @ti.func
-def orbital_velocity(r):
-    # Relativistic orbital velocity formula for a Schwarzschild black hole
-    # v = sqrt(G * M / r) / sqrt(1 - 2 * G * M / (r * c^2))
-    # But since r is in units of R_S = 2GM/c^2, we can simplify.
-    # Let r = x * R_S, and since R_S = 2GM/c^2
-    # Then we get v = c (sqrt(1 / 2(r - 1)))
-
-    x = r / consts.R_S_NORM
-
-    return consts.C_SIM * tm.sqrt(1 / (2 * (x - 1))) if x > 1 else 0.0  # no stable orbits inside R_S, so return 0
-
-
-@ti.func
-def orbital_velocity_direction(pos: ti.types.vector(3, dtype=ti.f32)):
-    e_r = tm.normalize(pos)
-    up = tm.vec3(0.0, 1.0, 0.0)
-    e_t = tm.normalize(tm.cross(up, e_r))  # azimuthal (prograde) direction
-    return e_t
-
-
-@ti.func
 def disk_temperature(r, temp_scale=32000.0):
     r_in = consts.R_MS_SIM
     
@@ -195,25 +175,11 @@ def start_ray(x: int, y: int) -> tm.vec3:
 
 
 @ti.func
-def black_hole_ode(u, v):
-    du_dphi = v
-    dv_dphi = 1.5 * consts.R_S_NORM * u ** 2 - u
-    return du_dphi, dv_dphi
-
-
-@ti.func
-def coordinate_orbital_period(r: ti.f32, r_s: ti.f32) -> ti.f32:
-    k = r / r_s
-    # T = (2 * sqrt(2) * pi * r_s / c) * k^1.5
-    return (2.828427 * tm.pi * r_s / consts.C_SIM) * tm.pow(k, 1.5)
-
-
-@ti.func
 def integrate_rk4(u, v, dphi):
-    k1_u, k1_v = black_hole_ode(u, v)
-    k2_u, k2_v = black_hole_ode(u + 0.5 * dphi * k1_u, v + 0.5 * dphi * k1_v)
-    k3_u, k3_v = black_hole_ode(u + 0.5 * dphi * k2_u, v + 0.5 * dphi * k2_v)
-    k4_u, k4_v = black_hole_ode(u + dphi * k3_u, v + dphi * k3_v)
+    k1_u, k1_v = relativity.black_hole_ode(u, v)
+    k2_u, k2_v = relativity.black_hole_ode(u + 0.5 * dphi * k1_u, v + 0.5 * dphi * k1_v)
+    k3_u, k3_v = relativity.black_hole_ode(u + 0.5 * dphi * k2_u, v + 0.5 * dphi * k2_v)
+    k4_u, k4_v = relativity.black_hole_ode(u + dphi * k3_u, v + dphi * k3_v)
     
     u_next = u + (dphi / 6.0) * (k1_u + 2.0 * k2_u + 2.0 * k3_u + k4_u)
     v_next = v + (dphi / 6.0) * (k1_v + 2.0 * k2_v + 2.0 * k3_v + k4_v)
@@ -279,7 +245,7 @@ def simulate_photon(u_0, v_0, max_dphi, ds_target, range_limit, max_steps, e_r, 
             r = tm.length(coords_3d.xz)
             theta_radians = tm.atan2(coords_3d.z, coords_3d.x) + tm.pi  # [0, 2pi)
             
-            period_at_radius = coordinate_orbital_period(r, consts.R_S_NORM) / consts.TIME_SCALE
+            period_at_radius = relativity.coordinate_orbital_period(r, consts.R_S_NORM) / consts.TIME_SCALE
             rotation_radians = (t / period_at_radius) * 2 * tm.pi
             
             theta_moving = theta_radians + rotation_radians
@@ -303,8 +269,8 @@ def simulate_photon(u_0, v_0, max_dphi, ds_target, range_limit, max_steps, e_r, 
             sigma_t = sigma_a + sigma_s
             
             # Redshift / doppler shift calculation
-            velocity = orbital_velocity(1.0 / u_next)
-            vel_dir = orbital_velocity_direction(coords_3d)
+            velocity = relativity.orbital_velocity(1.0 / u_next)
+            vel_dir = relativity.orbital_velocity_direction(coords_3d)
             beta = tm.clamp(velocity / consts.C_SIM, 0.0, 0.99999)
             observer_dir = tm.normalize(-delta_3d)  # due to curved spacetime this is *not* camera_pos - coords_3d
             doppler_cos_theta = vel_dir.dot(observer_dir)  # for doppler shift

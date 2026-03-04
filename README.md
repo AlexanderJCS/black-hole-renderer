@@ -16,7 +16,7 @@ Effects to-add:
 * Optimizations
   * Compute perlin noise as a texture and just sample that texture
 * Bugfixes
-  * Make the accretion disk texture periodic for theta
+  * The function `orbital_velocity` is in a different reference frame than `coordinate_orbital_period`
 
 Effects added:
 * Perlin noise to the accretion disk to provide texture and detail
