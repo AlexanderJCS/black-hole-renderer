@@ -12,43 +12,15 @@ from tqdm import tqdm
 ti.init(arch=ti.vulkan)
 
 import perlin
+import consts
 
-real_G = 6.6743e-11
-real_C = 299792458.0
-real_M = 20 * 1.989e30  # 20 solar masses
-real_GM = real_G * real_M
-
-R_S = 1.0
-
-# Now suppose that R_S is some manageable number, therefore 2GM/c^2 = 1. Scale GM and c accordingly:
-real_R_s = 2 * real_GM / real_C ** 2
-scale = R_S / real_R_s
-
-# In the simulation, seconds are not the same as real seconds. Derivation to convert to real seconds:
-# scale_v = scale_l / scale_t,
-# where l is length and t is time.
-# T_real = T_sim / scale_t = T_sim / sqrt(scale)
-# Since we want one simulation second:
-# scaled_second = 1.0 / sqrt(scale)
-sim_time_to_seconds = 1.0 / np.sqrt(scale)
-
-scaled_GM = real_GM * scale
-scaled_C = real_C * scale ** 0.5
-
-R_MS = 3 * R_S  # https://en.wikipedia.org/wiki/Innermost_stable_circular_orbit
-
-accretion_absorption = 1.0  # absorption coefficient
-brightness_multiplier = 50.0
-
-HEIGHT = 720
-RESOLUTION = (HEIGHT * 16 // 9, HEIGHT)
 
 camera_pos = ti.Vector.field(3, dtype=ti.f32, shape=())  # mutable scalar vec3
 look_at = ti.Vector.field(3, dtype=ti.f32, shape=())
 fov = ti.field(dtype=ti.f32, shape=())
 
-linear_image = ti.Vector.field(3, dtype=ti.f32, shape=RESOLUTION)
-srgb_image = ti.Vector.field(3, dtype=ti.f32, shape=RESOLUTION)
+linear_image = ti.Vector.field(3, dtype=ti.f32, shape=consts.RESOLUTION)
+srgb_image = ti.Vector.field(3, dtype=ti.f32, shape=consts.RESOLUTION)
 
 pil = Image.open("resources/refined_galactic_plane_and_nebulae_1.png").convert("RGBA")
 np_img = np.asarray(pil, dtype=np.float32) / 255.0   # shape (H, W, 4), 0..1 floats
@@ -127,9 +99,9 @@ def accretion_density(pos: ti.types.vector(3, dtype=ti.f32), height):
     
     density = 0.0
     r = tm.sqrt(pos.x ** 2 + pos.z ** 2)
-    if R_MS < r and abs(pos.y) < height:
-        density = tm.pow(r, -0.75) * tm.pow(1.0 - tm.sqrt(R_MS / r), 0.25)
-        density *= accretion_absorption
+    if consts.R_MS_SIM < r and abs(pos.y) < height:
+        density = tm.pow(r, -0.75) * tm.pow(1.0 - tm.sqrt(consts.R_MS_SIM / r), 0.25)
+        density *= consts.ACCRETION_ABSORPTION_COEFF
     
     return density
 
@@ -142,9 +114,9 @@ def orbital_velocity(r):
     # Let r = x * R_S, and since R_S = 2GM/c^2
     # Then we get v = c (sqrt(1 / 2(r - 1)))
 
-    x = r / R_S
+    x = r / consts.R_S_NORM
 
-    return scaled_C * tm.sqrt(1 / (2 * (x - 1))) if x > 1 else 0.0  # no stable orbits inside R_S, so return 0
+    return consts.C_SIM * tm.sqrt(1 / (2 * (x - 1))) if x > 1 else 0.0  # no stable orbits inside R_S, so return 0
 
 
 @ti.func
@@ -157,7 +129,7 @@ def orbital_velocity_direction(pos: ti.types.vector(3, dtype=ti.f32)):
 
 @ti.func
 def disk_temperature(r, temp_scale=32000.0):
-    r_in = R_MS
+    r_in = consts.R_MS_SIM
     
     temp = 0.0
     if r > r_in:
@@ -206,14 +178,14 @@ def random_gaussian() -> tm.vec2:
 @ti.func
 def start_ray(x: int, y: int) -> tm.vec3:
     u, v, w = get_camera_basis()
-    aspect = RESOLUTION[0] / RESOLUTION[1]
+    aspect = consts.RESOLUTION[0] / consts.RESOLUTION[1]
     half_height = ti.tan(fov[None] / 2.0)
     half_width = half_height * aspect
 
     jitter = random_gaussian() * 0.375
 
-    pixel_u = (x + 0.5 + jitter.x) / RESOLUTION[0]
-    pixel_v = (y + 0.5 + jitter.y) / RESOLUTION[1]
+    pixel_u = (x + 0.5 + jitter.x) / consts.RESOLUTION[0]
+    pixel_v = (y + 0.5 + jitter.y) / consts.RESOLUTION[1]
 
     horizontal = 2 * half_width * u
     vertical = 2 * half_height * v
@@ -225,7 +197,7 @@ def start_ray(x: int, y: int) -> tm.vec3:
 @ti.func
 def black_hole_ode(u, v):
     du_dphi = v
-    dv_dphi = 1.5 * R_S * u ** 2 - u
+    dv_dphi = 1.5 * consts.R_S_NORM * u ** 2 - u
     return du_dphi, dv_dphi
 
 
@@ -233,7 +205,7 @@ def black_hole_ode(u, v):
 def coordinate_orbital_period(r: ti.f32, r_s: ti.f32) -> ti.f32:
     k = r / r_s
     # T = (2 * sqrt(2) * pi * r_s / c) * k^1.5
-    return (2.828427 * tm.pi * r_s / scaled_C) * tm.pow(k, 1.5)
+    return (2.828427 * tm.pi * r_s / consts.C_SIM) * tm.pow(k, 1.5)
 
 
 @ti.func
@@ -249,7 +221,7 @@ def integrate_rk4(u, v, dphi):
     return u_next, v_next
 
 
-IntegrationResult = ti.types.struct(
+SimulationResult = ti.types.struct(
     u=ti.f32,
     v=ti.f32,
     phi=ti.f32,
@@ -272,11 +244,11 @@ def rand_unit_vec():
 
 
 @ti.func
-def perform_integration(u_0, v_0, max_dphi, ds_target, range_limit, max_steps, e_r, e_t, t) -> IntegrationResult:
+def simulate_photon(u_0, v_0, max_dphi, ds_target, range_limit, max_steps, e_r, e_t, t) -> SimulationResult:
     u, v = u_0, v_0
     phi = 0.0
-    inv_photon_sphere = 1.0 / (1.5 * R_S)
-    inv_range_limit = 1.0 / (range_limit * R_S)
+    inv_photon_sphere = 1.0 / (1.5 * consts.R_S_NORM)
+    inv_range_limit = 1.0 / (range_limit * consts.R_S_NORM)
     hit_photon_sphere = 0
     transmittance = 1.0
     light = tm.vec3(0.0, 0.0, 0.0)
@@ -307,7 +279,7 @@ def perform_integration(u_0, v_0, max_dphi, ds_target, range_limit, max_steps, e
             r = tm.length(coords_3d.xz)
             theta_radians = tm.atan2(coords_3d.z, coords_3d.x) + tm.pi  # [0, 2pi)
             
-            period_at_radius = coordinate_orbital_period(r, R_S) * sim_time_to_seconds
+            period_at_radius = coordinate_orbital_period(r, consts.R_S_NORM) / consts.TIME_SCALE
             rotation_radians = (t / period_at_radius) * 2 * tm.pi
             
             theta_moving = theta_radians + rotation_radians
@@ -333,12 +305,12 @@ def perform_integration(u_0, v_0, max_dphi, ds_target, range_limit, max_steps, e
             # Redshift / doppler shift calculation
             velocity = orbital_velocity(1.0 / u_next)
             vel_dir = orbital_velocity_direction(coords_3d)
-            beta = tm.clamp(velocity / scaled_C, 0.0, 0.99999)
+            beta = tm.clamp(velocity / consts.C_SIM, 0.0, 0.99999)
             observer_dir = tm.normalize(-delta_3d)  # due to curved spacetime this is *not* camera_pos - coords_3d
             doppler_cos_theta = vel_dir.dot(observer_dir)  # for doppler shift
             gamma = 1.0 / tm.sqrt(1.0 - beta ** 2)
             g_doppler = 1 / (gamma * (1.0 - beta * doppler_cos_theta))
-            g_grav = tm.sqrt(1.0 - R_S * u_next)  # gravitational redshift factor
+            g_grav = tm.sqrt(1.0 - consts.R_S_NORM * u_next)  # gravitational redshift factor
             g = g_doppler * g_grav
             
             # Temperature calculation
@@ -402,8 +374,6 @@ def perform_integration(u_0, v_0, max_dphi, ds_target, range_limit, max_steps, e
                     # absorption event, photon terminates
                     transmittance = 0.0
                 
-                
-                
         prev_coords_3d = coords_3d
         u, v, phi = u_next, v_next, phi_next
 
@@ -417,7 +387,7 @@ def perform_integration(u_0, v_0, max_dphi, ds_target, range_limit, max_steps, e
         if u < inv_range_limit and moving_away:
             break
 
-    return IntegrationResult(u, v, phi, light, transmittance, hit_photon_sphere, e_r, e_t)
+    return SimulationResult(u, v, phi, light, transmittance, hit_photon_sphere, e_r, e_t)
 
 
 @ti.func
@@ -432,7 +402,7 @@ def tonemap_aces(color):
 
 @ti.kernel
 def render(frame_idx: ti.i32, t: ti.f32):
-    for x, y in ti.ndrange(RESOLUTION[0], RESOLUTION[1]):
+    for x, y in ti.ndrange(consts.RESOLUTION[0], consts.RESOLUTION[1]):
         ray_origin = camera_pos[None]
         ray_dir = start_ray(x, y)
         
@@ -445,7 +415,7 @@ def render(frame_idx: ti.i32, t: ti.f32):
         v_0 = -tm.dot(ray_dir, e_r) / (tm.length(ray_origin) * tm.dot(ray_dir, e_t))
         
         # Keyword arguments are not supported in Taichi device functions
-        result = perform_integration(u_0, v_0, 0.01, 0.05, 20, 5000, e_r, e_t, t)
+        result = simulate_photon(u_0, v_0, 0.01, 0.05, 20, 5000, e_r, e_t, t)
         
         u_final = result.u
         v_final = result.v
@@ -462,7 +432,7 @@ def render(frame_idx: ti.i32, t: ti.f32):
         
         skybox_color = sample_spheremap(final_dir_3d) if result.hit_photon_sphere == 0 else tm.vec3(0.0, 0.0, 0.0)
         
-        final_color = result.light * brightness_multiplier + skybox_color * result.final_transmittance
+        final_color = result.light * consts.BRIGHTNESS_MULTIPLIER + skybox_color * result.final_transmittance
 
         if not (tm.isnan(final_color.x) or tm.isnan(final_color.y) or tm.isnan(final_color.z)):
             if frame_idx == 0:
@@ -500,7 +470,7 @@ def init():
 
 @ti.kernel
 def tonemap():
-    for x, y in ti.ndrange(RESOLUTION[0], RESOLUTION[1]):
+    for x, y in ti.ndrange(consts.RESOLUTION[0], consts.RESOLUTION[1]):
         color = linear_image[x, y]
         srgb_image[x, y] = tonemap_aces(color)
 
@@ -508,7 +478,7 @@ def tonemap():
 def main():
     init()
 
-    window = ti.ui.Window("Black Hole Ray Tracing", RESOLUTION)
+    window = ti.ui.Window("Black Hole Ray Tracing", consts.RESOLUTION)
     canvas = window.get_canvas()
 
     BASE_DIR = Path(__file__).resolve().parent
