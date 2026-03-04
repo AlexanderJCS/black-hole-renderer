@@ -9,6 +9,8 @@ from PIL import Image
 
 from tqdm import tqdm
 
+# ISSUE: If you use the Metal backend, sometimes the program will freeze the system after running for a while (few mins)
+#  It's best to use the Vulkan backend.
 ti.init(arch=ti.vulkan)
 
 import perlin
@@ -16,19 +18,11 @@ import consts
 import relativity
 import sky
 import camera
+import blackbody
 
 
 linear_image = ti.Vector.field(3, dtype=ti.f32, shape=consts.RESOLUTION)
 srgb_image = ti.Vector.field(3, dtype=ti.f32, shape=consts.RESOLUTION)
-
-color_csv = np.loadtxt("resources/blackbody_color.csv", delimiter=",", skiprows=1).astype(np.float32)
-# The temperature as a function of row index is a linear function following the formula:
-#   temp = 1000 + index * 100
-color_srgb = color_csv[:, 1:4]  # sRGB
-color_linear = np.where(color_srgb <= 0.04045, color_srgb / 12.92, ((color_srgb + 0.055) / 1.055) ** 2.4)
-
-color_linear_gpu = ti.Vector.field(3, dtype=ti.f32, shape=color_linear.shape[0])
-color_linear_gpu.from_numpy(color_linear)
 
 
 @ti.func
@@ -54,34 +48,6 @@ def disk_temperature(r, temp_scale=32000.0):
         temp = tm.pow(r, -0.75) * tm.pow(1.0 - tm.sqrt(r_in / r), 0.25)
     
     return temp * temp_scale
-
-
-@ti.func
-def temp_to_color(temp) -> ti.types.vector(3, dtype=ti.f32):
-    lookup_value = (temp - 1000.0) / 100.0  # The LUT starts at 1000K and has a step of 100K per index
-    lookup_value = tm.clamp(lookup_value, 0.0, color_linear_gpu.shape[0] - 1.001)  # prevent out-of-bounds
-    index = ti.cast(ti.floor(lookup_value), ti.i32)
-    interpolant = lookup_value - index
-
-    # ensure index+1 is in bounds. should be redundant due to the previous clamp, but just in case
-    index = ti.min(index, color_linear_gpu.shape[0] - 2)
-
-    lower_color = color_linear_gpu[index]
-    upper_color = color_linear_gpu[index + 1]
-
-    color = tm.mix(lower_color, upper_color, interpolant)
-
-    return color
-
-
-@ti.func
-def temp_to_intensity(temp, t_ref=12000.0, t_vis=4000.0):
-    norm = temp / t_ref
-    
-    # exponential suppression of cool temperatures
-    vis_factor = 1.0 - tm.exp(-temp / t_vis)
-    
-    return tm.pow(norm, 4.0) * vis_factor
 
 
 @ti.func
@@ -195,8 +161,8 @@ def simulate_photon(u_0, v_0, max_dphi, ds_target, range_limit, max_steps, e_r, 
             temp_observed = temp_emitted * g  # Include redshift in temperature for color and brightness calculation
             
             # Color and brightness calculation
-            rgb = temp_to_color(temp_observed)
-            brightness = temp_to_intensity(temp_observed)
+            rgb = blackbody.temp_to_color(temp_observed)
+            brightness = blackbody.temp_to_intensity(temp_observed)
             
             # Apply a vertical falloff to simulate the disk's finite thickness using a Gaussian function
             sigma = height / 3.0
