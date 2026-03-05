@@ -27,7 +27,11 @@ def create_video_from_images(input_folder, output_file, fps=30):
         output_file,
         fps=fps,
         codec="libx264",
-        format="FFMPEG"
+        format="FFMPEG",
+        ffmpeg_params=[
+            "-crf", "20",      # lower = higher quality
+            "-preset", "slow"  # better compression efficiency
+        ]
     )
 
     try:
