@@ -3,6 +3,8 @@ import numpy as np
 import taichi as ti
 import taichi.math as tm
 
+import utils
+
 
 pil = Image.open("resources/refined_galactic_plane_and_nebulae_1.png").convert("RGBA")
 np_img = np.asarray(pil, dtype=np.float32) / 255.0
@@ -24,24 +26,10 @@ def sample_spheremap_uv(u: ti.f32, v: ti.f32) -> tm.vec3:
     x = u * (W - 1)
     y = v * (H - 1)
 
-    x0 = ti.cast(ti.floor(x), ti.i32)
-    y0 = ti.cast(ti.floor(y), ti.i32)
-    x1 = (x0 + 1) % W
-    y1 = ti.min(y0 + 1, H - 1)
-
-    sx = x - x0
-    sy = y - y0
-
-    c00 = spheremap_field[x0, y0]
-    c10 = spheremap_field[x1, y0]
-    c01 = spheremap_field[x0, y1]
-    c11 = spheremap_field[x1, y1]
-
-    c0 = c00 * (1.0 - sx) + c10 * sx
-    c1 = c01 * (1.0 - sx) + c11 * sx
-    c = c0 * (1.0 - sy) + c1 * sy
-
-    return tm.vec3(c.x, c.y, c.z)
+    color_rgba = utils.bilinear(x, y, spheremap_field, 1, 0)
+    color_rgb = tm.vec3(color_rgba[0], color_rgba[1], color_rgba[2])
+    
+    return color_rgb
 
 
 @ti.func

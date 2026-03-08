@@ -14,12 +14,12 @@ def bilinear(x: ti.f32, y: ti.f32, field: ti.template(), x_wrap: ti.i32, y_wrap:
     :return: The interpolated value
     """
     
-    w = field.shape[1]
-    h = field.shape[0]
+    w = field.shape[0]
+    h = field.shape[1]
     
     x0 = ti.cast(ti.floor(x), ti.i32)
     y0 = ti.cast(ti.floor(y), ti.i32)
-    x1 = (x0 + 1) % w if x_wrap == 1 else ti.min(x0 + 1, h - 1)
+    x1 = (x0 + 1) % w if x_wrap == 1 else ti.min(x0 + 1, w - 1)
     y1 = (y0 + 1) % h if y_wrap == 1 else ti.min(y0 + 1, h - 1)
     
     sx = x - x0
