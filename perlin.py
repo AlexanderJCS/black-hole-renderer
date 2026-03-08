@@ -2,6 +2,19 @@ import numpy as np
 import taichi as ti
 import taichi.math as tm
 
+import consts
+import relativity
+import utils
+
+PERLIN_NOISE_IMAGE_SIZE = 2048
+PERLIN_NOISE_RANGE = (100, 1)
+ANGULAR_SCALE = 128  # must be int; higher = more angular detail
+ANGULAR_PERIOD = ANGULAR_SCALE
+RADIAL_SCALE = 5.0
+
+
+noise_image = ti.field(dtype=ti.f32, shape=(PERLIN_NOISE_IMAGE_SIZE, PERLIN_NOISE_IMAGE_SIZE))
+
 
 possible_vectors_cpu = np.array([
     [1, 1],
@@ -74,7 +87,7 @@ def fade(t: ti.f32) -> ti.f32:
 
 
 @ti.func
-def perlin_noise(x: ti.f32, y: ti.f32, y_period: ti.i32) -> ti.f32:
+def compute_perlin_noise(x: ti.f32, y: ti.f32, y_period: ti.i32) -> ti.f32:
     """
     Calculate the Perlin noise value at the point (x, y).
     :param x: The x-coordinate
@@ -113,3 +126,30 @@ def perlin_noise(x: ti.f32, y: ti.f32, y_period: ti.i32) -> ti.f32:
     lerp_bottom = (1 - u) * bottomleft_dot + u * bottomright_dot
     
     return (1 - v) * lerp_top + v * lerp_bottom
+
+
+@ti.func
+def sample_noise_texture(radius, theta):
+    # convert radius, theta into x, y
+    # theta = y / noise_image.shape[0] * PERLIN_NOISE_RANGE[1]
+    # therefore theta * noise_image.shape[0] / PERLIN_NOISE_RANGE[1] = y
+    x = radius * noise_image.shape[1] / PERLIN_NOISE_RANGE[0]
+    y = theta * noise_image.shape[0] / PERLIN_NOISE_RANGE[1]
+    
+    return utils.bilinear(x, y, noise_image, 1, 1)
+
+
+@ti.kernel
+def init_noise_texture():
+    for x, y in ti.ndrange(*noise_image.shape):
+        theta = y / noise_image.shape[0] * PERLIN_NOISE_RANGE[1]
+        radius = x / noise_image.shape[1] * PERLIN_NOISE_RANGE[0]
+        
+        noise = compute_perlin_noise(radius * RADIAL_SCALE / 8, theta * ANGULAR_SCALE / 8, ANGULAR_PERIOD / 8)
+        noise += 0.5 * compute_perlin_noise(radius * RADIAL_SCALE / 4, theta * ANGULAR_SCALE / 4, ANGULAR_PERIOD / 4)
+        noise += 0.25 * compute_perlin_noise(radius * RADIAL_SCALE / 2, theta * ANGULAR_SCALE / 2, ANGULAR_PERIOD / 2)
+        noise += 0.125 * compute_perlin_noise(radius * RADIAL_SCALE, theta * ANGULAR_SCALE, ANGULAR_PERIOD)
+        noise /= 1.875  # roughly in range [-1, 1]
+        noise = 0.5 * noise + 0.5
+        
+        noise_image[x, y] = noise

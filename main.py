@@ -69,18 +69,7 @@ def accretion_noise_at(theta_radians, t, r):
     theta_moving = theta_radians + rotation_radians
     theta_norm = (theta_moving / (2 * tm.pi)) % 1.0  # normalize to [0, 1) for tiling the noise
     
-    radial_scale = 5.0
-    angular_scale = 128  # must be an int; higher = more angular detail
-    theta_period = angular_scale
-    
-    noise = perlin.perlin_noise(r * radial_scale / 8, theta_norm * angular_scale / 8, theta_period / 8)
-    noise += 0.5 * perlin.perlin_noise(r * radial_scale / 4, theta_norm * angular_scale / 4, theta_period / 4)
-    noise += 0.25 * perlin.perlin_noise(r * radial_scale / 2, theta_norm * angular_scale / 2, theta_period / 2)
-    noise += 0.125 * perlin.perlin_noise(r * radial_scale, theta_norm * angular_scale, theta_period)
-    noise /= 1.875  # roughly in range [-1, 1]
-    noise = 0.5 * noise + 0.5
-    
-    return tm.max(noise, 0.0)
+    return perlin.sample_noise_texture(r, theta_norm)
 
 
 @ti.func
@@ -288,6 +277,8 @@ def main():
     base_dir = Path(__file__).resolve().parent
     output_dir = base_dir / "output"
     output_dir.mkdir(exist_ok=True)
+
+    perlin.init_noise_texture()
 
     for t in tqdm(np.arange(0.0, 0.125, 0.00125)):
         for frame_idx in range(150):  # samples per frame
