@@ -30,6 +30,6 @@ def bilinear(x: ti.f32, y: ti.f32, field: ti.template(), x_wrap: ti.i32, y_wrap:
     c01 = field[x0, y1]
     c11 = field[x1, y1]
     
-    c0 = c00 * (1.0 - sx) + c10 * sx
-    c1 = c01 * (1.0 - sx) + c11 * sx
-    return c0 * (1.0 - sy) + c1 * sy
+    c0 = tm.mix(c00, c10, sx)
+    c1 = tm.mix(c01, c11, sx)
+    return tm.mix(c0, c1, sy)
