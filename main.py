@@ -233,7 +233,7 @@ def render(frame_idx: ti.i32, t: ti.f32):
         v_0 = -tm.dot(ray_dir, e_r) / (tm.length(ray_origin) * tm.dot(ray_dir, e_t))
         
         # Keyword arguments are not supported in Taichi device functions
-        result = simulate_photon(u_0, v_0, 0.01, 0.05, 20, 5000, e_r, e_t, t)
+        result = simulate_photon(u_0, v_0, 0.01, 0.05, 65, 10000, e_r, e_t, t)
         
         u_final = result.u
         v_final = result.v
