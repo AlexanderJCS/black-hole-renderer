@@ -9,16 +9,15 @@ Effects to-add:
   * Better tonemapping function that can handle the high dynamic range of the scene better
   * Bloom
 * Temporal effects
-  * Spinning accretion disk
-  * Camera movement / video rendering
+  * Camera movement from gLTF file
 * Physically-based effects
-  * More physically accurate blackbody radiation of the accretion disk (e.g., what temperature is it really?) 
-* Optimizations
-  * Compute perlin noise as a texture and just sample that texture
+  * More physically accurate blackbody radiation of the accretion disk (e.g., what temperature is it really?)
 * Bugfixes
   * The function `orbital_velocity` is in a different reference frame than `coordinate_orbital_period`
 
 Effects added:
+* Video rendering
+* Black hole spinning over time
 * Perlin noise to the accretion disk to provide texture and detail
 * Ray tracing the accretion disk
 * Gravitational redshift
