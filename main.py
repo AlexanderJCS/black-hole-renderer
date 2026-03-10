@@ -234,7 +234,6 @@ def render(frame_idx: ti.i32, t: ti.f32):
         u_0 = 1.0 / tm.length(ray_origin)
         v_0 = -tm.dot(ray_dir, e_r) / (tm.length(ray_origin) * tm.dot(ray_dir, e_t))
         
-        # Keyword arguments are not supported in Taichi device functions
         result = simulate_photon(u_0, v_0, 0.01, 0.05, 65, 10000, e_r, e_t, t)
         
         u_final = result.u
@@ -273,9 +272,6 @@ def tonemap():
 def main():
     camera_data = GLTF2().load_binary("resources/camera_rotate.glb")
     camera_object = Camera(camera_data)
-    
-    translation, rotation, scale = camera_object.camera_at_time(0)
-    camera.set_camera(translation, rotation, camera_object.camera_fov)
 
     window = ti.ui.Window("Black Hole Ray Tracing", consts.RESOLUTION)
     canvas = window.get_canvas()
@@ -285,10 +281,21 @@ def main():
     output_dir.mkdir(exist_ok=True)
 
     perlin.init_noise_texture()
+    
+    t0 = camera_object.t_initial
+    tf = camera_object.t_final
+    fps = 24
+    
+    accretion_rotation_speed = 1 / 50  # 50x slowdown
 
-    for t in tqdm(np.arange(0.0, 0.125, 0.00125)):
+    for t in tqdm(np.arange(t0, tf, 1 / fps)):
+        accretion_t = t * accretion_rotation_speed
+        
+        translation, rotation, scale = camera_object.camera_at_time(t)
+        camera.set_camera(translation, rotation, camera_object.camera_fov)
+        
         for frame_idx in range(150):  # samples per frame
-            render(frame_idx, t)
+            render(frame_idx, accretion_t)
             tonemap()
 
             canvas.set_image(srgb_image)
