@@ -6,8 +6,10 @@ import taichi as ti
 import taichi.math as tm
 
 from PIL import Image
-
+from pygltflib import GLTF2
 from tqdm import tqdm
+
+from camera_anim import Camera
 
 # ISSUE: If you use the Metal backend, sometimes the program will freeze the system after running for a while (few mins)
 #  It's best to use the Vulkan backend.
@@ -269,7 +271,11 @@ def tonemap():
 
 
 def main():
-    camera.init_camera()
+    camera_data = GLTF2().load_binary("resources/camera_rotate.glb")
+    camera_object = Camera(camera_data)
+    
+    translation, rotation, scale = camera_object.camera_at_time(0)
+    camera.set_camera(translation, rotation, camera_object.camera_fov)
 
     window = ti.ui.Window("Black Hole Ray Tracing", consts.RESOLUTION)
     canvas = window.get_canvas()
