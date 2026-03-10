@@ -6,10 +6,7 @@ Implemented in the Taichi programming language, which is embedded in Python.
 
 Effects to-add:
 * Artistic effects
-  * Better tonemapping function that can handle the high dynamic range of the scene better
   * Bloom
-* Temporal effects
-  * Camera movement from gLTF file
 * Physically-based effects
   * More physically accurate blackbody radiation of the accretion disk (e.g., what temperature is it really?)
 * Bugfixes
@@ -17,6 +14,7 @@ Effects to-add:
 
 Effects added:
 * Video rendering
+* Camera movement animation 
 * Black hole spinning over time
 * Perlin noise to the accretion disk to provide texture and detail
 * Ray tracing the accretion disk
@@ -26,3 +24,9 @@ Effects added:
 * Blackbody radiation of accretion disk
 * Volume rendering of accretion disk
 * Relativistic beaming
+
+## A Note on Camera Animation
+
+Camera animation works by importing camera settings from a .glb file. Only some .glb files are supported. To make sure your .glb file is supported, export with these Blender settings:
+
+![Blender settings](images/blender_settings.png)
