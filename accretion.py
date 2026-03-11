@@ -18,7 +18,7 @@ def accretion_density(pos: ti.types.vector(3, dtype=ti.f32), height):
     return density
 
 
-# @ti.func
+@ti.func
 def disk_temperature(r):
     # Using the Shakura-Sunyaev disk model:
     # T(r) = ((3GMṀ) / (8πσr^3) * (1 - sqrt(r_in / r)))^(1/4)
