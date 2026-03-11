@@ -4,7 +4,7 @@ import numpy as np
 # -- SI UNITS --
 G_SI = 6.6743e-11
 C_SI = 299792458.0
-M_SI = 20 * 1.989e30  # solar masses
+M_SI = 20000000000 * 1.989e30  # solar masses
 GM_SI = G_SI * M_SI
 R_S_SI = 2 * GM_SI / C_SI ** 2
 
