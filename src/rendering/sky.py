@@ -3,7 +3,7 @@ import numpy as np
 import taichi as ti
 import taichi.math as tm
 
-import utils
+from src import utils
 
 
 pil = Image.open("resources/refined_galactic_plane_and_nebulae_1.png").convert("RGBA")

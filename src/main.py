@@ -1,3 +1,4 @@
+import datetime
 from pathlib import Path
 
 import numpy as np
@@ -9,20 +10,15 @@ from PIL import Image
 from pygltflib import GLTF2
 from tqdm import tqdm
 
-from camera_anim import CameraAnimation
+from src.gltf.camera_anim import CameraAnimation
 
 # ISSUE: If you use the Metal backend, sometimes the program will freeze the system after running for a while (few mins)
 #  It's best to use the Vulkan backend.
 ti.init(arch=ti.vulkan)
 
-import perlin
 import consts
-import relativity
-import sky
-import camera_gpu
-import blackbody
-import accretion
-
+from src.rendering import sky, camera_gpu, perlin
+from src.physics import blackbody, relativity, accretion
 
 linear_image = ti.Vector.field(3, dtype=ti.f32, shape=consts.RESOLUTION)
 srgb_image = ti.Vector.field(3, dtype=ti.f32, shape=consts.RESOLUTION)
@@ -271,19 +267,19 @@ def tonemap():
 
 def main():
     camera_data = GLTF2().load_binary("resources/camera_rotate.glb")
-    camera_object = CameraAnimation(camera_data)
+    anim = CameraAnimation(camera_data)
 
     window = ti.ui.Window("Black Hole Ray Tracing", consts.RESOLUTION)
     canvas = window.get_canvas()
 
-    base_dir = Path(__file__).resolve().parent
-    output_dir = base_dir / "output"
+    output_dir = Path("output")
+    output_dir = output_dir / f"render_{datetime.datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}"
     output_dir.mkdir(exist_ok=True)
 
     perlin.init_noise_texture()
     
-    t0 = camera_object.t_initial
-    tf = camera_object.t_final
+    t0 = anim.t_initial
+    tf = anim.t_final
     fps = 24
     
     accretion_rotation_speed = 1 / 50  # 50x slowdown
@@ -291,8 +287,8 @@ def main():
     for t in tqdm(np.arange(t0, tf, 1 / fps)):
         accretion_t = t * accretion_rotation_speed
         
-        translation, rotation, scale = camera_object.camera_at_time(t)
-        camera_gpu.set_camera(translation, rotation, camera_object.camera_fov)
+        translation, rotation, scale = anim.camera_at_time(t)
+        camera_gpu.set_camera(translation, rotation, anim.camera_fov)
         
         for frame_idx in range(150):  # samples per frame
             render(frame_idx, accretion_t)

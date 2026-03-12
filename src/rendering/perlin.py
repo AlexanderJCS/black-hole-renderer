@@ -2,9 +2,7 @@ import numpy as np
 import taichi as ti
 import taichi.math as tm
 
-import consts
-import relativity
-import utils
+from src import utils
 
 PERLIN_NOISE_IMAGE_SIZE = 2048
 PERLIN_NOISE_RANGE = (100, 1)

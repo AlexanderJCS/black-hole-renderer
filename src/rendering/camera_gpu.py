@@ -2,8 +2,7 @@ import numpy as np
 import taichi as ti
 import taichi.math as tm
 
-import consts
-
+from src import consts
 
 camera_basis_u = ti.Vector.field(3, dtype=ti.f32, shape=())
 camera_basis_v = ti.Vector.field(3, dtype=ti.f32, shape=())

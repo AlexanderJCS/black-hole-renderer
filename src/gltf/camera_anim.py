@@ -1,7 +1,7 @@
 from pygltflib import GLTF2
 import numpy as np
 
-import gltf_utils
+from src.gltf import gltf_utils
 
 
 class CameraAnimation:

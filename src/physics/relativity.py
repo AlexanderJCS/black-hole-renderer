@@ -1,7 +1,7 @@
 import taichi as ti
 import taichi.math as tm
 
-import consts
+from src import consts
 
 
 @ti.func

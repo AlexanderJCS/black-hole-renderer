@@ -1,7 +1,7 @@
 import taichi as ti
 import taichi.math as tm
 
-import consts
+from src import consts
 
 
 @ti.func
@@ -38,7 +38,7 @@ def disk_temperature(r):
     temp = 0.0
     if r > r_in:
         # Compute the first term: (3GMṀ) / (8πσr^3)
-        term_1 = ((3 * consts.G_SIM * consts.M_SIM * consts.ACCRETION_RATE_SIM) / (8 * tm.pi * consts.SIGMA_SB_SIM * r**3))
+        term_1 = ((3 * consts.G_SIM * consts.M_SIM * consts.ACCRETION_RATE_SIM) / (8 * tm.pi * consts.SIGMA_SB_SIM * r ** 3))
         
         # Compute the second term: (1 - sqrt(r_in / r))
         term_2 = 1 - tm.sqrt(r_in / r)
