@@ -23,8 +23,6 @@ M_SIM = M_SI * MASS_SCALE
 GM_SIM = G_SIM * M_SIM
 C_SIM = C_SI * LENGTH_SCALE ** 0.5
 
-print(G_SIM, GM_SIM, M_SIM, C_SIM)
-
 R_ISCO_SIM = 3 * R_S_NORM  # https://en.wikipedia.org/wiki/Innermost_stable_circular_orbit
 
 # - EDDINGTON ACCRETION RATE -
