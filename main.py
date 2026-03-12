@@ -9,7 +9,7 @@ from PIL import Image
 from pygltflib import GLTF2
 from tqdm import tqdm
 
-from camera_anim import Camera
+from camera_anim import CameraAnimation
 
 # ISSUE: If you use the Metal backend, sometimes the program will freeze the system after running for a while (few mins)
 #  It's best to use the Vulkan backend.
@@ -19,7 +19,7 @@ import perlin
 import consts
 import relativity
 import sky
-import camera
+import camera_gpu
 import blackbody
 import accretion
 
@@ -223,8 +223,8 @@ def tonemap_aces(color):
 @ti.kernel
 def render(frame_idx: ti.i32, t: ti.f32):
     for x, y in ti.ndrange(consts.RESOLUTION[0], consts.RESOLUTION[1]):
-        ray_origin = camera.camera_pos[None]
-        ray_dir = camera.start_ray(x, y)
+        ray_origin = camera_gpu.camera_pos[None]
+        ray_dir = camera_gpu.start_ray(x, y)
         
         normal = tm.normalize(tm.cross(ray_origin, ray_dir))
         
@@ -271,7 +271,7 @@ def tonemap():
 
 def main():
     camera_data = GLTF2().load_binary("resources/camera_rotate.glb")
-    camera_object = Camera(camera_data)
+    camera_object = CameraAnimation(camera_data)
 
     window = ti.ui.Window("Black Hole Ray Tracing", consts.RESOLUTION)
     canvas = window.get_canvas()
@@ -292,7 +292,7 @@ def main():
         accretion_t = t * accretion_rotation_speed
         
         translation, rotation, scale = camera_object.camera_at_time(t)
-        camera.set_camera(translation, rotation, camera_object.camera_fov)
+        camera_gpu.set_camera(translation, rotation, camera_object.camera_fov)
         
         for frame_idx in range(150):  # samples per frame
             render(frame_idx, accretion_t)

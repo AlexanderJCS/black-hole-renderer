@@ -14,7 +14,7 @@ Effects to-add:
 
 Effects added:
 * Video rendering
-* Camera movement animation 
+* CameraAnimation movement animation 
 * Black hole spinning over time
 * Perlin noise to the accretion disk to provide texture and detail
 * Ray tracing the accretion disk
@@ -25,8 +25,8 @@ Effects added:
 * Volume rendering of accretion disk
 * Relativistic beaming
 
-## A Note on Camera Animation
+## A Note on CameraAnimation Animation
 
-Camera animation works by importing camera settings from a .glb file. Only some .glb files are supported. To make sure your .glb file is supported, export with these Blender settings:
+CameraAnimation animation works by importing camera settings from a .glb file. Only some .glb files are supported. To make sure your .glb file is supported, export with these Blender settings:
 
 ![Blender settings](images/blender_settings.png)

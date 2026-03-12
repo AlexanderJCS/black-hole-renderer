@@ -1,7 +1,6 @@
 import numpy as np
 import taichi as ti
 import taichi.math as tm
-import camera_anim
 
 import consts
 
