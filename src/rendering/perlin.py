@@ -3,15 +3,25 @@ import taichi as ti
 import taichi.math as tm
 
 from src import utils
+from src import config
 
-PERLIN_NOISE_IMAGE_SIZE = 2048
-PERLIN_NOISE_RANGE = (100, 1)
-ANGULAR_SCALE = 128  # must be int; higher = more angular detail
-ANGULAR_PERIOD = ANGULAR_SCALE
-RADIAL_SCALE = 5.0
+noise_img_size = config.get("render.accretion.noise.img_size")
+noise_range = config.get("render.accretion.noise.range")
 
+angular_scale = config.get("render.accretion.noise.angular_scale")
+assert isinstance(angular_scale, int), "Angular scale must be an int to avoid seams"
 
-noise_image = ti.field(dtype=ti.f32, shape=(PERLIN_NOISE_IMAGE_SIZE, PERLIN_NOISE_IMAGE_SIZE))
+angular_period = angular_scale
+
+radial_scale = config.get("render.accretion.noise.radial_scale")
+
+octave_scales = config.get("render.accretion.noise.octaves.scales")
+octave_weights = config.get("render.accretion.noise.octaves.weights")
+octave_norm = config.get("render.accretion.noise.octaves.norm")
+
+assert len(octave_scales) == len(octave_weights), "Octave scale and weights must have equal length"
+
+noise_image = ti.field(dtype=ti.f32, shape=(noise_img_size, noise_img_size))
 
 
 possible_vectors_cpu = np.array([
@@ -131,8 +141,8 @@ def sample_noise_texture(radius, theta):
     # convert radius, theta into x, y
     # theta = y / noise_image.shape[0] * PERLIN_NOISE_RANGE[1]
     # therefore theta * noise_image.shape[0] / PERLIN_NOISE_RANGE[1] = y
-    x = radius * noise_image.shape[1] / PERLIN_NOISE_RANGE[0]
-    y = theta * noise_image.shape[0] / PERLIN_NOISE_RANGE[1]
+    x = radius * noise_image.shape[1] / noise_range[0]
+    y = theta * noise_image.shape[0] / noise_range[1]
     
     return utils.bilinear(x, y, noise_image, 1, 1)
 
@@ -140,14 +150,22 @@ def sample_noise_texture(radius, theta):
 @ti.kernel
 def init_noise_texture():
     for x, y in ti.ndrange(*noise_image.shape):
-        theta = y / noise_image.shape[0] * PERLIN_NOISE_RANGE[1]
-        radius = x / noise_image.shape[1] * PERLIN_NOISE_RANGE[0]
+        theta = y / noise_image.shape[0] * noise_range[1]
+        radius = x / noise_image.shape[1] * noise_range[0]
         
-        noise = compute_perlin_noise(radius * RADIAL_SCALE / 8, theta * ANGULAR_SCALE / 8, ANGULAR_PERIOD / 8)
-        noise += 0.5 * compute_perlin_noise(radius * RADIAL_SCALE / 4, theta * ANGULAR_SCALE / 4, ANGULAR_PERIOD / 4)
-        noise += 0.25 * compute_perlin_noise(radius * RADIAL_SCALE / 2, theta * ANGULAR_SCALE / 2, ANGULAR_PERIOD / 2)
-        noise += 0.125 * compute_perlin_noise(radius * RADIAL_SCALE, theta * ANGULAR_SCALE, ANGULAR_PERIOD)
-        noise /= 1.875  # roughly in range [-1, 1]
+        noise = 0.0
+        for i in ti.static(range(len(octave_weights))):
+            weight = octave_weights[i]
+            scale = octave_scales[i]
+            
+            noise += weight * compute_perlin_noise(
+                radius * radial_scale * scale,
+                theta * angular_scale * scale,
+                angular_period * scale
+            )
+        
+        noise /= octave_norm
+        
         noise = 0.5 * noise + 0.5
         
         noise_image[x, y] = noise

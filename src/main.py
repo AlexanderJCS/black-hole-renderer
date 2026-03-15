@@ -11,6 +11,7 @@ from pygltflib import GLTF2
 from tqdm import tqdm
 
 from src.gltf.camera_anim import CameraAnimation
+from src import config
 
 # ISSUE: If you use the Metal backend, sometimes the program will freeze the system after running for a while (few mins)
 #  It's best to use the Vulkan backend.
@@ -113,7 +114,7 @@ def simulate_photon(u_0, v_0, max_dphi, ds_target, range_limit, max_steps, e_r, 
             noise_phase_2 = accretion_noise_at(theta_radians, (t + flow_period / 2) % flow_period, r)
             phase_blend = 0.5 * (1 + tm.cos((t % flow_period) / flow_period * 2 * tm.pi))  # [0, 1] blending factor
             
-            sigma_a *= 5.0 * tm.mix(noise_phase_1, noise_phase_2, phase_blend)  # modulate density with noise
+            sigma_a *= tm.mix(noise_phase_1, noise_phase_2, phase_blend)  # modulate density with noise
             
             sigma_s = sigma_a  # assume that scattering coefficient is the same as absorption for simplicity
             sigma_t = sigma_a + sigma_s
@@ -239,7 +240,7 @@ def render(frame_idx: ti.i32, t: ti.f32):
         cos_phi_final = tm.cos(phi_final)
         sin_phi_final = tm.sin(phi_final)
         
-        final_pos_3d = (1.0 / u_final) * (result.e_r * cos_phi_final + result.e_t * sin_phi_final)
+        # final_pos_3d = (1.0 / u_final) * (result.e_r * cos_phi_final + result.e_t * sin_phi_final)
         
         v_term = (-v_final / u_final ** 2) * (result.e_r * cos_phi_final + result.e_t * sin_phi_final)
         u_term = (1.0 / u_final) * (-result.e_r * sin_phi_final + result.e_t * cos_phi_final)
@@ -266,7 +267,7 @@ def tonemap():
 
 
 def main():
-    camera_data = GLTF2().load_binary("resources/camera_rotate.glb")
+    camera_data = GLTF2().load_binary(config.get("render.camera.gltf_path"))
     anim = CameraAnimation(camera_data)
 
     window = ti.ui.Window("Black Hole Ray Tracing", consts.RESOLUTION)
@@ -278,19 +279,23 @@ def main():
 
     perlin.init_noise_texture()
     
+    if config.get("debug.show_noise_texture"):
+        import matplotlib.pyplot as plt
+        plt.imshow(perlin.noise_image.to_numpy(), cmap="gray")
+        plt.axis("off")
+        plt.show()
+    
     t0 = anim.t_initial
     tf = anim.t_final
-    fps = 24
+    fps = config.get("render.quality.fps")
     
-    accretion_rotation_speed = 1 / 50  # 50x slowdown
-
     for t in tqdm(np.arange(t0, tf, 1 / fps)):
-        accretion_t = t * accretion_rotation_speed
+        accretion_t = t * config.get("render.accretion.time_scale")
         
         translation, rotation, scale = anim.camera_at_time(t)
         camera_gpu.set_camera(translation, rotation, anim.camera_fov)
         
-        for frame_idx in range(150):  # samples per frame
+        for frame_idx in range(config.get("render.quality.samples")):  # samples per frame
             render(frame_idx, accretion_t)
             tonemap()
 

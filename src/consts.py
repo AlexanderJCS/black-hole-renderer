@@ -1,10 +1,12 @@
 import numpy as np
 
+from src import config
+
 
 # -- SI UNITS --
 G_SI = 6.6743e-11
 C_SI = 299792458.0
-M_SI = 6.5e9 * 1.989e30  # solar masses. 6.5e9 solar masses = M87 mass
+M_SI = config.get("physics.black_hole.solar_masses") * 1.989e30  # solar masses. 6.5e9 solar masses = M87 mass
 GM_SI = G_SI * M_SI
 R_S_SI = 2 * GM_SI / C_SI ** 2
 
@@ -34,15 +36,16 @@ SIGMA_T_SIM = 6.652e-29 * LENGTH_SCALE ** 2  # Thomson cross-section, m^2 -> sim
 M_DOT_EDD_SI = (4 * np.pi * G_SI * M_SI * 1.6726e-27) / (6.652e-29 * C_SI)
 M_DOT_EDD_SIM = M_DOT_EDD_SI * (MASS_SCALE / TIME_SCALE)  # kg/s -> sim_mass/sim_time
 
-ACCRETION_RATE_SIM = 0.1 * M_DOT_EDD_SIM  # use a small fraction otherwise my accretion disk is millions of degrees
+ACCRETION_RATE_SIM = config.get("physics.accretion.rate") * M_DOT_EDD_SIM  # use a small fraction otherwise my accretion disk is millions of degrees
 
 # - STEFAN-BOLTZMANN CONSTANT -
 SIGMA_SB_SI = 5.6704e-8  # W m⁻² K⁻⁴ = kg s⁻³ K⁻⁴
 SIGMA_SB_SIM = SIGMA_SB_SI * MASS_SCALE / TIME_SCALE**3  # everything in sim units but Kelvin
 
 # -- RENDERING --
-ACCRETION_ABSORPTION_COEFF = 1.0  # absorption coefficient
-BRIGHTNESS_MULTIPLIER = 5.0
+ACCRETION_ABSORPTION_COEFF = config.get("physics.accretion.absorption")
+BRIGHTNESS_MULTIPLIER = 2 ** config.get("render.camera.exposure_value")
 
-IMAGE_HEIGHT_PX = 720
-RESOLUTION = (IMAGE_HEIGHT_PX * 16 // 9, IMAGE_HEIGHT_PX)
+IMAGE_HEIGHT_PX = config.get("render.quality.resolution.height")
+IMAGE_WIDTH_PX = config.get("render.quality.resolution.width")
+RESOLUTION = (IMAGE_WIDTH_PX, IMAGE_HEIGHT_PX)
