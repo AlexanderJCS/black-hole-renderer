@@ -14,6 +14,8 @@ from src.gltf.camera_anim import CameraAnimation
 from src import config
 
 # ISSUE: If you use the Metal backend, sometimes the program will freeze the system after running for a while (few mins)
+#  Additionally, CUDA may crash and say there was an illegal memory access while creating the staging image in
+#  canvas.set_image().
 #  It's best to use the Vulkan backend.
 ti.init(arch=ti.vulkan)
 
@@ -23,6 +25,11 @@ from src.physics import blackbody, relativity, accretion
 
 linear_image = ti.Vector.field(3, dtype=ti.f32, shape=consts.RESOLUTION)
 srgb_image = ti.Vector.field(3, dtype=ti.f32, shape=consts.RESOLUTION)
+
+flow_period = config.get("render.accretion.flow_period")
+
+flow_period_gpu = ti.field(ti.f32, shape=())
+flow_period_gpu[None] = flow_period
 
 
 @ti.func
@@ -107,12 +114,11 @@ def simulate_photon(u_0, v_0, max_dphi, ds_target, range_limit, max_steps, e_r, 
             r = tm.length(coords_3d.xz)
             theta_radians = tm.atan2(coords_3d.z, coords_3d.x) + tm.pi  # [0, 2pi)
             
-            # Use a flowmap-style technique to create animated noise
-            flow_period = 0.05  # .05 seconds because it doesn't get too stretched
+            flow_period_val = flow_period_gpu[None]
             
-            noise_phase_1 = accretion_noise_at(theta_radians, t % flow_period, r)
-            noise_phase_2 = accretion_noise_at(theta_radians, (t + flow_period / 2) % flow_period, r)
-            phase_blend = 0.5 * (1 + tm.cos((t % flow_period) / flow_period * 2 * tm.pi))  # [0, 1] blending factor
+            noise_phase_1 = accretion_noise_at(theta_radians, t % flow_period_val, r)
+            noise_phase_2 = accretion_noise_at(theta_radians, (t + flow_period_val / 2) % flow_period_val, r)
+            phase_blend = 0.5 * (1 + tm.cos((t % flow_period_val) / flow_period_val * 2 * tm.pi))  # [0, 1]
             
             sigma_a *= tm.mix(noise_phase_1, noise_phase_2, phase_blend)  # modulate density with noise
             

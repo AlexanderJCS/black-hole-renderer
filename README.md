@@ -11,6 +11,7 @@ Effects to-add:
   * More physically accurate blackbody radiation of the accretion disk (e.g., what temperature is it really?)
 * Bugfixes
   * The function `orbital_velocity` is in a different reference frame than `coordinate_orbital_period`
+  * Fix artifacts when close to the accretion disk
 
 Effects added:
 * Video rendering

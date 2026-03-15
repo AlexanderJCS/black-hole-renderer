@@ -12,7 +12,8 @@ exposure_value = 1.0  # units = stops
 shutter_angle_deg = 180
 
 [render.accretion]
-time_scale = 1.0  # accretion disk time scale. 0.02 = 50x slower
+time_scale = 10000.0  # accretion disk time scale. e.g., 10 = 10x faster orbital period
+flow_period = 22000.0  # flowmap-style period, seconds
 
 [render.accretion.noise]
 angular_scale = 128  # must be int; higher = more detail
