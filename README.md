@@ -7,8 +7,6 @@ Implemented in the Taichi programming language, which is embedded in Python.
 Effects to-add:
 * Artistic effects
   * Bloom
-* Temporal effects
-  * Motion blur
 * Physically-based effects
   * More physically accurate blackbody radiation of the accretion disk (e.g., what temperature is it really?)
 * Bugfixes
@@ -16,6 +14,7 @@ Effects to-add:
 
 Effects added:
 * Video rendering
+* Motion blur
 * CameraAnimation movement animation 
 * Black hole spinning over time
 * Perlin noise to the accretion disk to provide texture and detail

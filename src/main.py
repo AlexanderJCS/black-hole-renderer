@@ -288,15 +288,20 @@ def main():
     t0 = anim.t_initial
     tf = anim.t_final
     fps = config.get("render.quality.fps")
+    shutter_angle = config.get("render.camera.shutter_angle_deg")
+    accretion_time_scale = config.get("render.accretion.time_scale")
+    
+    shutter_open_time = shutter_angle / 360 / fps
     
     for t in tqdm(np.arange(t0, tf, 1 / fps)):
-        accretion_t = t * config.get("render.accretion.time_scale")
-        
-        translation, rotation, scale = anim.camera_at_time(t)
-        camera_gpu.set_camera(translation, rotation, anim.camera_fov)
-        
         for frame_idx in range(config.get("render.quality.samples")):  # samples per frame
-            render(frame_idx, accretion_t)
+            sample_time = t + shutter_open_time * np.random.random()
+            accretion_time = sample_time * accretion_time_scale
+            
+            translation, rotation, scale = anim.camera_at_time(sample_time)
+            camera_gpu.set_camera(translation, rotation, anim.camera_fov)
+            
+            render(frame_idx, accretion_time)
             tonemap()
 
             canvas.set_image(srgb_image)
