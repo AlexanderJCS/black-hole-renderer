@@ -168,12 +168,9 @@ def simulate_photon(u_0, v_0, max_dphi, ds_target, range_limit, max_steps, e_r, 
         ds = tm.length(delta_3d)
         observer_dir = tm.normalize(-delta_3d)  # due to curved spacetime this is *not* camera_pos - coords_3d
 
-        # sample density with smoothed edges (see next fix)
-        height = 0.25
-        sigma_a = accretion.accretion_density(coords_3d, height)
-        if sigma_a > 0.0:
-            sigma_a, sigma_s, sigma_t, rgb, emission = sample_medium(coords_3d, u_next, observer_dir, t)
-            
+        sigma_a, sigma_s, sigma_t, rgb, emission = sample_medium(coords_3d, u_next, observer_dir, t)
+        
+        if sigma_t > 0.0:
             s = -tm.log(1.0 - ti.random()) / sigma_t
             
             if s >= ds:
@@ -187,7 +184,7 @@ def simulate_photon(u_0, v_0, max_dphi, ds_target, range_limit, max_steps, e_r, 
                 light += transmittance * s * rgb * emission
                 transmittance *= tm.exp(-sigma_t * s)
                 
-                scattered, e_r, e_t, u_next, v_next = handle_interaction(interact_pos, sigma_a, sigma_t, e_r, e_t)
+                scattered, e_r, e_t, u_next, v_next = handle_interaction(interact_pos, sigma_s, sigma_t, e_r, e_t)
                 
                 if not scattered:  # absorbed
                     transmittance = 0.0
