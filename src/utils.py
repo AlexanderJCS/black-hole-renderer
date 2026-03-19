@@ -33,3 +33,13 @@ def bilinear(x: ti.f32, y: ti.f32, field: ti.template(), x_wrap: ti.i32, y_wrap:
     c0 = tm.mix(c00, c10, sx)
     c1 = tm.mix(c01, c11, sx)
     return tm.mix(c0, c1, sy)
+
+
+@ti.func
+def rand_unit_vec():
+    z = ti.random() * 2 - 1  # random z in [-1, 1]
+    t = ti.random() * 2 * tm.pi  # random angle in [0, 2pi]
+    r = tm.sqrt(1 - z * z)  # radius at z
+    x = r * tm.cos(t)
+    y = r * tm.sin(t)
+    return tm.vec3(x, y, z)

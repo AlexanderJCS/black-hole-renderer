@@ -6,12 +6,12 @@ import numpy as np
 import taichi as ti
 import taichi.math as tm
 
-from PIL import Image
 from pygltflib import GLTF2
 from tqdm import tqdm
 
 from src.gltf.camera_anim import CameraAnimation
-from src import config
+from src import config, utils
+from src.post import tonemap, save
 
 # ISSUE: If you use the Metal backend, sometimes the program will freeze the system after running for a while (few mins)
 #  Additionally, CUDA may crash and say there was an illegal memory access while creating the staging image in
@@ -31,6 +31,17 @@ flow_period = config.get("render.accretion.flow_period")
 flow_period_gpu = ti.field(ti.f32, shape=())
 flow_period_gpu[None] = flow_period
 
+SimulationResult = ti.types.struct(
+    u=ti.f32,
+    v=ti.f32,
+    phi=ti.f32,
+    light=ti.types.vector(3, dtype=ti.f32),
+    final_transmittance=ti.f32,
+    hit_photon_sphere=ti.i32,
+    e_r=ti.types.vector(3, dtype=ti.f32),
+    e_t=ti.types.vector(3, dtype=ti.f32)
+)
+
 
 @ti.func
 def integrate_rk4(u, v, dphi):
@@ -45,28 +56,6 @@ def integrate_rk4(u, v, dphi):
     return u_next, v_next
 
 
-SimulationResult = ti.types.struct(
-    u=ti.f32,
-    v=ti.f32,
-    phi=ti.f32,
-    light=ti.types.vector(3, dtype=ti.f32),
-    final_transmittance=ti.f32,
-    hit_photon_sphere=ti.i32,
-    e_r=ti.types.vector(3, dtype=ti.f32),
-    e_t=ti.types.vector(3, dtype=ti.f32)
-)
-
-
-@ti.func
-def rand_unit_vec():
-    z = ti.random() * 2 - 1  # random z in [-1, 1]
-    t = ti.random() * 2 * tm.pi  # random angle in [0, 2pi]
-    r = tm.sqrt(1 - z * z)  # radius at z
-    x = r * tm.cos(t)
-    y = r * tm.sin(t)
-    return tm.vec3(x, y, z)
-
-
 @ti.func
 def accretion_noise_at(theta_radians, t, r):
     period_at_radius = relativity.coordinate_orbital_period(r, consts.R_S_NORM) / consts.TIME_SCALE
@@ -76,20 +65,6 @@ def accretion_noise_at(theta_radians, t, r):
     theta_norm = (theta_moving / (2 * tm.pi)) % 1.0  # normalize to [0, 1) for tiling the noise
     
     return perlin.sample_noise_texture(r, theta_norm)
-
-
-@ti.func
-def redshift_factor(coords_3d: tm.vec3, u_next: ti.types.f32, observer_dir: tm.vec3):
-    velocity = relativity.orbital_velocity(1.0 / u_next)
-    vel_dir = relativity.orbital_velocity_direction(coords_3d)
-    beta = tm.clamp(velocity / consts.C_SIM, 0.0, 0.99999)
-    doppler_cos_theta = vel_dir.dot(observer_dir)  # for doppler shift
-    gamma = 1.0 / tm.sqrt(1.0 - beta ** 2)
-    
-    g_doppler = 1 / (gamma * (1.0 - beta * doppler_cos_theta))
-    g_grav = tm.sqrt(1.0 - consts.R_S_NORM * u_next)  # gravitational redshift factor
-    
-    return g_doppler * g_grav
 
 
 @ti.func
@@ -118,7 +93,7 @@ def sample_medium(coords_3d, u_next, observer_dir, t):
         sigma_s = sigma_a
         sigma_t = sigma_a + sigma_s
         
-        g = redshift_factor(coords_3d, u_next, observer_dir)
+        g = relativity.redshift_factor(coords_3d, u_next, observer_dir)
         
         radius_2d = tm.sqrt(coords_3d.x ** 2 + coords_3d.z ** 2)
         temp = accretion.disk_temperature(radius_2d) * g
@@ -145,7 +120,7 @@ def handle_interaction(interact_pos, sigma_s, sigma_t, e_r, e_t):
     # decide event
     if ti.random() < sigma_s / sigma_t:
         scatter = True
-        new_dir = rand_unit_vec()
+        new_dir = utils.rand_unit_vec()
         
         r_norm = tm.length(interact_pos)
         normal = tm.cross(interact_pos, new_dir).normalized()
@@ -236,16 +211,6 @@ def simulate_photon(u_0, v_0, max_dphi, ds_target, range_limit, max_steps, e_r, 
     return SimulationResult(u, v, phi, light, transmittance, hit_photon_sphere, e_r, e_t)
 
 
-@ti.func
-def tonemap_aces(color):
-    a = 2.51
-    b = 0.03
-    c = 2.43
-    d = 0.59
-    e = 0.14
-    return tm.clamp((color * (a * color + b)) / (color * (c * color + d) + e), 0.0, 1.0)
-
-
 @ti.kernel
 def render(frame_idx: ti.i32, t: ti.f32):
     for x, y in ti.ndrange(consts.RESOLUTION[0], consts.RESOLUTION[1]):
@@ -288,31 +253,19 @@ def render(frame_idx: ti.i32, t: ti.f32):
                 linear_image[x, y] = new_color
 
 
-@ti.kernel
-def tonemap():
-    for x, y in ti.ndrange(consts.RESOLUTION[0], consts.RESOLUTION[1]):
-        color = linear_image[x, y]
-        srgb_image[x, y] = tonemap_aces(color)
-
-
 def main():
     camera_data = GLTF2().load_binary(config.get("render.camera.gltf_path"))
     anim = CameraAnimation(camera_data)
-
+    perlin.init_noise_texture()
+    
+    if config.get("debug.show_noise_texture"):
+        perlin.show_noise_texture()
+    
     window = ti.ui.Window("Black Hole Ray Tracing", consts.RESOLUTION)
     canvas = window.get_canvas()
 
     output_dir = Path("output")
     output_dir = output_dir / f"render_{datetime.datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}"
-    output_dir.mkdir(exist_ok=True)
-
-    perlin.init_noise_texture()
-    
-    if config.get("debug.show_noise_texture"):
-        import matplotlib.pyplot as plt
-        plt.imshow(perlin.noise_image.to_numpy(), cmap="gray")
-        plt.axis("off")
-        plt.show()
     
     t0 = anim.t_initial
     tf = anim.t_final
@@ -331,7 +284,7 @@ def main():
             camera_gpu.set_camera(translation, rotation, anim.camera_fov)
             
             render(frame_idx, accretion_time)
-            tonemap()
+            tonemap.tonemap(linear_image, srgb_image)
 
             canvas.set_image(srgb_image)
             window.show()
@@ -342,11 +295,7 @@ def main():
         if not window.running:
             break
 
-        image_cpu = np.rot90(srgb_image.to_numpy(), k=1)
-
-        # save image
-        img = Image.fromarray((image_cpu * 255).astype(np.uint8))
-        img.save(output_dir / f"frame_{t:05f}.png")
+        save.write_png(output_dir, t, srgb_image)
 
 
 if __name__ == "__main__":

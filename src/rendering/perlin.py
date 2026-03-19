@@ -42,6 +42,13 @@ possible_vectors_gpu.from_numpy(possible_vectors_cpu)
 POSSIBLE_VECTORS_LEN = len(possible_vectors_cpu)
 
 
+def show_noise_texture():
+    import matplotlib.pyplot as plt
+    plt.imshow(noise_image.to_numpy(), cmap="gray")
+    plt.axis("off")
+    plt.show()
+
+
 @ti.func
 def pcg_hash(x: ti.types.uint32) -> ti.types.uint32:
     """
