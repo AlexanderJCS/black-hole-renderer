@@ -5,13 +5,9 @@ Semi-realistic Swarzchild black hole renderer using ray marching and the Schwarz
 Implemented in the Taichi programming language, which is embedded in Python.
 
 Effects to-add:
-* Artistic effects
-  * Bloom
-* Physically-based effects
-  * More physically accurate blackbody radiation of the accretion disk (e.g., what temperature is it really?)
 * Bugfixes
   * The function `orbital_velocity` is in a different reference frame than `coordinate_orbital_period`
-  * Fix artifacts when close to the accretion disk
+  * Numerical stability: instead of accumulating light how I do now, use this: `contribution = T * (1 - exp(-sigma_t * ds)) * (emission_rgb / sigma_t)`
 
 Effects added:
 * Video rendering

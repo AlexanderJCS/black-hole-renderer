@@ -216,11 +216,15 @@ def render(frame_idx: ti.i32, t: ti.f32):
         
         normal = tm.normalize(tm.cross(ray_origin, ray_dir))
         
-        e_r = tm.normalize(ray_origin)
+        ray_origin_len = tm.length(ray_origin)
+        ray_origin_unit = ray_origin / ray_origin_len
+        
+        e_r = ray_origin_unit
         e_t = tm.normalize(tm.cross(normal, e_r))
         
-        u_0 = 1.0 / tm.length(ray_origin)
-        v_0 = -tm.dot(ray_dir, e_r) / (tm.length(ray_origin) * tm.dot(ray_dir, e_t))
+        
+        u_0 = 1.0 / ray_origin_len
+        v_0 = -tm.dot(ray_dir, e_r) / (ray_origin_len * tm.dot(ray_dir, e_t))
         
         result = simulate_photon(u_0, v_0, 0.01, 0.05, 65, 10000, e_r, e_t, t)
         
