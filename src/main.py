@@ -135,6 +135,35 @@ def sample_medium(coords_3d, u_next, observer_dir, t):
 
 
 @ti.func
+def handle_interaction(interact_pos, sigma_s, sigma_t, e_r, e_t):
+    e_r_new = e_r
+    e_t_new = e_t
+    u_new = 0.0
+    v_new = 0.0
+    scatter = False
+    
+    # decide event
+    if ti.random() < sigma_s / sigma_t:
+        scatter = True
+        new_dir = rand_unit_vec()
+        
+        r_norm = tm.length(interact_pos)
+        normal = tm.cross(interact_pos, new_dir).normalized()
+        
+        e_r_new = interact_pos / r_norm
+        e_t_new = tm.cross(normal, e_r_new).normalized()
+        
+        dir_dot_et = tm.dot(new_dir, e_t_new)
+        if abs(dir_dot_et) < 1e-7:
+            dir_dot_et = 1e-7 if dir_dot_et >= 0 else -1e-7
+        
+        u_new = 1.0 / r_norm
+        v_new = -tm.dot(new_dir, e_r_new) / (r_norm * dir_dot_et)
+        
+    return scatter, e_r_new, e_t_new, u_new, v_new
+
+
+@ti.func
 def simulate_photon(u_0, v_0, max_dphi, ds_target, range_limit, max_steps, e_r, e_t, t) -> SimulationResult:
     u, v = u_0, v_0
     phi = 0.0
@@ -183,40 +212,13 @@ def simulate_photon(u_0, v_0, max_dphi, ds_target, range_limit, max_steps, e_r, 
                 light += transmittance * s * rgb * emission
                 transmittance *= tm.exp(-sigma_t * s)
                 
-                # decide absorption vs scattering
-                # decide absorption vs scattering
-                if ti.random() < sigma_a / sigma_t:
-                    # scattering event
-                    new_dir = rand_unit_vec()
-                    
-                    # Scattering probability
-                    scattering_cos_theta = tm.dot(new_dir, observer_dir)
-                    thomson_weight = 0.75 * (1 + scattering_cos_theta ** 2)  # Thomson scattering phase function
-                    transmittance *= thomson_weight
-                    
-                    # 1. Recalculate the orbital plane basis vectors
-                    r_norm = tm.length(interact_pos)
-                    normal = tm.cross(interact_pos, new_dir).normalized()
-                    e_r = interact_pos / r_norm
-                    e_t = tm.cross(normal, e_r).normalized()
-                    
-                    # 2. Update integration parameters for the new trajectory
-                    u_next = 1.0 / r_norm
-                    phi_next = 0.0
-                    
-                    # Add a tiny epsilon to avoid division by zero if direction is purely radial
-                    dir_dot_et = tm.dot(new_dir, e_t)
-                    if abs(dir_dot_et) < 1e-7:
-                        dir_dot_et = 1e-7 if dir_dot_et >= 0 else -1e-7
-                    
-                    v_next = -tm.dot(new_dir, e_r) / (r_norm * dir_dot_et)
-                    
-                    # 3. Override coords_3d so that prev_coords_3d becomes interact_pos at the end of the loop
-                    coords_3d = interact_pos
+                scattered, e_r, e_t, u_next, v_next = handle_interaction(interact_pos, sigma_a, sigma_t, e_r, e_t)
                 
-                else:
-                    # absorption event, photon terminates
+                if not scattered:  # absorbed
                     transmittance = 0.0
+                else:  # scattered
+                    phi_next = 0.0
+                    coords_3d = interact_pos
                 
         prev_coords_3d = coords_3d
         u, v, phi = u_next, v_next, phi_next

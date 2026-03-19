@@ -1,6 +1,6 @@
 [render.quality]
 fps = 24
-samples = 150
+samples = 600
 
 [render.quality.resolution]
 height = 720
