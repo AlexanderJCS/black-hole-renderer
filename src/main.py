@@ -79,6 +79,62 @@ def accretion_noise_at(theta_radians, t, r):
 
 
 @ti.func
+def redshift_factor(coords_3d: tm.vec3, u_next: ti.types.f32, observer_dir: tm.vec3):
+    velocity = relativity.orbital_velocity(1.0 / u_next)
+    vel_dir = relativity.orbital_velocity_direction(coords_3d)
+    beta = tm.clamp(velocity / consts.C_SIM, 0.0, 0.99999)
+    doppler_cos_theta = vel_dir.dot(observer_dir)  # for doppler shift
+    gamma = 1.0 / tm.sqrt(1.0 - beta ** 2)
+    
+    g_doppler = 1 / (gamma * (1.0 - beta * doppler_cos_theta))
+    g_grav = tm.sqrt(1.0 - consts.R_S_NORM * u_next)  # gravitational redshift factor
+    
+    return g_doppler * g_grav
+
+
+@ti.func
+def sample_medium(coords_3d, u_next, observer_dir, t):
+    height = 0.25
+    
+    sigma_a = accretion.accretion_density(coords_3d, height)
+    
+    sigma_s = 0.0
+    sigma_t = 0.0
+    rgb = tm.vec3(0.0)
+    emission = 0.0
+    
+    if sigma_a > 0.0:
+        r = tm.length(coords_3d.xz)
+        theta = tm.atan2(coords_3d.z, coords_3d.x) + tm.pi
+        
+        flow_period_val = flow_period_gpu[None]
+        
+        n1 = accretion_noise_at(theta, t % flow_period_val, r)
+        n2 = accretion_noise_at(theta, (t + flow_period_val / 2) % flow_period_val, r)
+        blend = 0.5 * (1 + tm.cos((t % flow_period_val) / flow_period_val * 2 * tm.pi))
+        
+        sigma_a *= tm.mix(n1, n2, blend)
+        
+        sigma_s = sigma_a
+        sigma_t = sigma_a + sigma_s
+        
+        g = redshift_factor(coords_3d, u_next, observer_dir)
+        
+        radius_2d = tm.sqrt(coords_3d.x ** 2 + coords_3d.z ** 2)
+        temp = accretion.disk_temperature(radius_2d) * g
+        
+        rgb = blackbody.temp_to_color(temp)
+        brightness = blackbody.temp_to_intensity(temp)
+        
+        sigma = height / 3.0
+        y_falloff = tm.exp(-0.5 * (abs(coords_3d.y) / sigma) ** 2)
+        
+        emission = brightness * y_falloff
+    
+    return sigma_a, sigma_s, sigma_t, rgb, emission
+
+
+@ti.func
 def simulate_photon(u_0, v_0, max_dphi, ds_target, range_limit, max_steps, e_r, e_t, t) -> SimulationResult:
     u, v = u_0, v_0
     phi = 0.0
@@ -106,60 +162,25 @@ def simulate_photon(u_0, v_0, max_dphi, ds_target, range_limit, max_steps, e_r, 
 
         delta_3d = coords_3d - prev_coords_3d
         ds = tm.length(delta_3d)
+        observer_dir = tm.normalize(-delta_3d)  # due to curved spacetime this is *not* camera_pos - coords_3d
 
         # sample density with smoothed edges (see next fix)
         height = 0.25
         sigma_a = accretion.accretion_density(coords_3d, height)
         if sigma_a > 0.0:
-            r = tm.length(coords_3d.xz)
-            theta_radians = tm.atan2(coords_3d.z, coords_3d.x) + tm.pi  # [0, 2pi)
-            
-            flow_period_val = flow_period_gpu[None]
-            
-            noise_phase_1 = accretion_noise_at(theta_radians, t % flow_period_val, r)
-            noise_phase_2 = accretion_noise_at(theta_radians, (t + flow_period_val / 2) % flow_period_val, r)
-            phase_blend = 0.5 * (1 + tm.cos((t % flow_period_val) / flow_period_val * 2 * tm.pi))  # [0, 1]
-            
-            sigma_a *= tm.mix(noise_phase_1, noise_phase_2, phase_blend)  # modulate density with noise
-            
-            sigma_s = sigma_a  # assume that scattering coefficient is the same as absorption for simplicity
-            sigma_t = sigma_a + sigma_s
-            
-            # Redshift / doppler shift calculation
-            velocity = relativity.orbital_velocity(1.0 / u_next)
-            vel_dir = relativity.orbital_velocity_direction(coords_3d)
-            beta = tm.clamp(velocity / consts.C_SIM, 0.0, 0.99999)
-            observer_dir = tm.normalize(-delta_3d)  # due to curved spacetime this is *not* camera_pos - coords_3d
-            doppler_cos_theta = vel_dir.dot(observer_dir)  # for doppler shift
-            gamma = 1.0 / tm.sqrt(1.0 - beta ** 2)
-            g_doppler = 1 / (gamma * (1.0 - beta * doppler_cos_theta))
-            g_grav = tm.sqrt(1.0 - consts.R_S_NORM * u_next)  # gravitational redshift factor
-            g = g_doppler * g_grav
-            
-            # Temperature calculation
-            radius_2d = tm.sqrt(coords_3d.x ** 2 + coords_3d.z ** 2)
-            temp_emitted = accretion.disk_temperature(radius_2d)
-            temp_observed = temp_emitted * g  # Include redshift in temperature for color and brightness calculation
-            
-            # Color and brightness calculation
-            rgb = blackbody.temp_to_color(temp_observed)
-            brightness = blackbody.temp_to_intensity(temp_observed)
-            
-            # Apply a vertical falloff to simulate the disk's finite thickness using a Gaussian function
-            sigma = height / 3.0
-            y_falloff = tm.exp(-0.5 * (abs(coords_3d.y) / sigma) ** 2)
+            sigma_a, sigma_s, sigma_t, rgb, emission = sample_medium(coords_3d, u_next, observer_dir, t)
             
             s = -tm.log(1.0 - ti.random()) / sigma_t
             
             if s >= ds:
                 # no interaction inside this step
-                light += transmittance * ds * rgb * brightness * y_falloff
+                light += transmittance * ds * rgb * emission
                 transmittance *= tm.exp(-sigma_t * ds)
             else:
                 # interaction occurs at distance s along the step
                 frac = s / ds
                 interact_pos = prev_coords_3d + delta_3d * frac
-                light += transmittance * s * rgb * brightness * y_falloff
+                light += transmittance * s * rgb * emission
                 transmittance *= tm.exp(-sigma_t * s)
                 
                 # decide absorption vs scattering
