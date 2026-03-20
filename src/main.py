@@ -139,7 +139,7 @@ def handle_interaction(interact_pos, sigma_s, sigma_t, e_r, e_t):
 
 
 @ti.func
-def simulate_photon(u_0, v_0, max_dphi, ds_target, range_limit, max_steps, e_r, e_t, t) -> SimulationResult:
+def simulate_photon(u_0, v_0, max_dphi, ds_target, curvature_step_scale, range_limit, max_steps, e_r, e_t, t) -> SimulationResult:
     u, v = u_0, v_0
     phi = 0.0
     inv_photon_sphere = 1.0 / (1.5 * consts.R_S_NORM)
@@ -154,6 +154,13 @@ def simulate_photon(u_0, v_0, max_dphi, ds_target, range_limit, max_steps, e_r, 
     for i in range(max_steps):
         # choose angle step so arc length ~ ds_target: dphi = ds_target / r = ds_target * u
         dphi_local = ds_target * u
+        
+        # I tried using both dv_dphi and v as indicators of what provides a better-looking result, and I found that
+        #  using v only provides less artifacts for the same FPS. So that's what I'm using.
+        #  I can extend this in the future to only add this when my coords are near y=0, since otherwise the simulation
+        #  doesn't need this extra accuracy bump. More tuning is needed.
+        # _, dv_phi = relativity.black_hole_ode(u, v)
+        dphi_local /= 1.0 + curvature_step_scale * abs(v)
         
         # clamp for stability
         dphi_local = tm.clamp(dphi_local, 1e-5, max_dphi)
@@ -197,7 +204,7 @@ def simulate_photon(u_0, v_0, max_dphi, ds_target, range_limit, max_steps, e_r, 
                     phi_next = 0.0
                     coords_3d = interact_pos
                 
-        prev_coords_3d = coords_3d
+        prev_coords_3d, prev_v, prev_phi = coords_3d, v, phi
         u, v, phi = u_next, v_next, phi_next
 
         if transmittance < 1e-3:
@@ -231,7 +238,7 @@ def render(frame_idx: ti.i32, t: ti.f32):
         u_0 = 1.0 / ray_origin_len
         v_0 = -tm.dot(ray_dir, e_r) / (ray_origin_len * tm.dot(ray_dir, e_t))
         
-        result = simulate_photon(u_0, v_0, 0.01, 0.05, 65, 10000, e_r, e_t, t)
+        result = simulate_photon(u_0, v_0, 0.01, 0.05, 5, 65, 10000, e_r, e_t, t)
         
         u_final = result.u
         v_final = result.v
