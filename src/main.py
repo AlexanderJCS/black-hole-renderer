@@ -175,11 +175,13 @@ def simulate_photon(u_0, v_0, max_dphi, ds_target, range_limit, max_steps, e_r, 
             
             if s >= ds:
                 # no interaction inside this step
+                # analytic ∫ T * emission dx over ds (avoids small-step approximation)
                 w = (1.0 - tm.exp(-sigma_t * ds)) / sigma_t
                 light += transmittance * w * rgb * emission
                 transmittance *= tm.exp(-sigma_t * ds)
             else:
                 # interaction occurs at distance s along the step
+                # analytic ∫ T * emission dx over ds (avoids small-step approximation)
                 frac = s / ds
                 interact_pos = prev_coords_3d + delta_3d * frac
                 
