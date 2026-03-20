@@ -11,8 +11,8 @@ class CameraAnimation:
         self.camera_node_idx = None
         self.camera_node = None
         
-        self.t_initial = None
-        self.t_final = None
+        self.t_initial = 0
+        self.t_final = 0
         self.camera_fov = None
         self.aspect_ratio = None
         

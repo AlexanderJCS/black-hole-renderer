@@ -175,13 +175,16 @@ def simulate_photon(u_0, v_0, max_dphi, ds_target, range_limit, max_steps, e_r, 
             
             if s >= ds:
                 # no interaction inside this step
-                light += transmittance * ds * rgb * emission
+                w = (1.0 - tm.exp(-sigma_t * ds)) / sigma_t
+                light += transmittance * w * rgb * emission
                 transmittance *= tm.exp(-sigma_t * ds)
             else:
                 # interaction occurs at distance s along the step
                 frac = s / ds
                 interact_pos = prev_coords_3d + delta_3d * frac
-                light += transmittance * s * rgb * emission
+                
+                w = (1.0 - tm.exp(-sigma_t * s)) / sigma_t
+                light += transmittance * w * rgb * emission
                 transmittance *= tm.exp(-sigma_t * s)
                 
                 scattered, e_r, e_t, u_next, v_next = handle_interaction(interact_pos, sigma_s, sigma_t, e_r, e_t)
@@ -276,7 +279,9 @@ def main():
     
     shutter_open_time = shutter_angle / 360 / fps
     
-    for t in tqdm(np.arange(t0, tf, 1 / fps)):
+    frame_times = np.arange(t0, tf, 1 / fps) if abs(tf - t0) > 1e-6 else np.array([0])
+    
+    for t in tqdm(frame_times):
         for frame_idx in range(config.get("render.quality.samples")):  # samples per frame
             sample_time = t + shutter_open_time * np.random.random()
             accretion_time = sample_time * accretion_time_scale

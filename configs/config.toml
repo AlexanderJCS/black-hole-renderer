@@ -7,7 +7,7 @@ height = 720
 width = 1280
 
 [render.camera]
-gltf_path = "resources/camera_rotate.glb"  # only supports glb files
+gltf_path = "resources/close_up.glb"  # only supports glb files
 exposure_value = 1.0  # units = stops
 shutter_angle_deg = 180
 
