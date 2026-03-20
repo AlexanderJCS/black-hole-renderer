@@ -8,6 +8,7 @@ Effects to-add:
 * Bugfixes
   * The function `orbital_velocity` is in a different reference frame than `coordinate_orbital_period`
   * Numerical stability: instead of accumulating light how I do now, use this: `contribution = T * (1 - exp(-sigma_t * ds)) * (emission_rgb / sigma_t)`
+  * Remove the hard cutoff near the ISCO (use some sort of gaussian falloff or something)
 
 Effects added:
 * Video rendering
