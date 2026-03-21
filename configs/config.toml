@@ -29,7 +29,7 @@ img_size = 2048
 range = [100, 1]  # [radial range, angular range]. not recommended to change
 
 [debug]
-show_noise_texture=0  # If nonzero, uses matplotlib to show the noise texture
+show_noise_texture = 0  # If nonzero, uses matplotlib to show the noise texture
 
 [render.accretion.noise.octaves]
 # Length of octave scales and weights must be equal. 4 octaves are recommended to balance perf and quality.
