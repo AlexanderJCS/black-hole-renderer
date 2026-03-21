@@ -1,10 +1,10 @@
 [render.quality]
 fps = 24
-samples = 600
+samples = 100
 
 [render.quality.resolution]
-height = 720
-width = 1280
+height = 320
+width = 640
 
 [render.quality.integration]
 max_dphi = 0.01
@@ -14,13 +14,13 @@ range_limit = 65.0
 max_steps = 10000
 
 [render.camera]
-gltf_path = "resources/close_up.glb"  # only supports glb files
+gltf_path = "resources/reveal_and_rotate.glb"  # only supports glb files
 exposure_value = 1.0  # units = stops
 shutter_angle_deg = 180
 
 [render.accretion]
-time_scale = 200000.0  # accretion disk time scale. e.g., 10 = 10x faster orbital period
-flow_period = 440000.0  # flowmap-style period, seconds
+time_scale = 5e6  # accretion disk time scale. e.g., 10 = 10x faster orbital period
+flow_period = 1e7  # flowmap-style period, seconds
 
 [render.accretion.noise]
 angular_scale = 128  # must be int; higher = more detail
