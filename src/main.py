@@ -108,8 +108,17 @@ def sample_medium(coords_3d, u_next, observer_dir, t):
         rgb = blackbody.temp_to_color(temp)
         brightness = blackbody.temp_to_intensity(temp)
         
+        # Falloff to remove harsh edges at the y-boundary and the ISCO
         sigma = height / 3.0
-        y_falloff = tm.exp(-0.5 * (abs(coords_3d.y) / sigma) ** 2)
+        
+        # Remove harsh boundary at ISCO by adding a taper between [R_ISCO, R_ISCO + 1]
+        #  This has the side effect of making the ISCO look larger than it actually is, but I think it's a fair tradeoff
+        #  especially since the accretion disk is prioritizing artistic effects over physical accuracy anyway.
+        sigma_multiplier = tm.smoothstep(consts.R_ISCO_SIM, consts.R_ISCO_SIM + 1.0, r)
+        sigma_multiplier = max(sigma_multiplier, 1e-6)  # avoid divide by 0
+        
+        # Gaussian falloff as you get farther away from y=0
+        y_falloff = tm.exp(-0.5 * (abs(coords_3d.y) / (sigma * sigma_multiplier)) ** 2)
         
         emission = brightness * y_falloff
     

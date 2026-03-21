@@ -7,7 +7,6 @@ Implemented in the Taichi programming language, which is embedded in Python.
 Effects to-add:
 * Bugfixes
   * The function `orbital_velocity` is in a different reference frame than `coordinate_orbital_period`
-  * Remove the hard cutoff near the ISCO (use some sort of gaussian falloff or something)
 
 Effects added:
 * Video rendering
