@@ -28,6 +28,13 @@ srgb_image = ti.Vector.field(3, dtype=ti.f32, shape=consts.RESOLUTION)
 
 flow_period = config.get("render.accretion.flow_period")
 
+# Integration params
+integration_max_dphi = config.get("render.quality.integration.max_dphi")
+integration_ds_target = config.get("render.quality.integration.ds_target")
+integration_curvature_step_scale = config.get("render.quality.integration.curvature_step_scale")
+integration_range_limit = config.get("render.quality.integration.range_limit")
+integration_max_steps = config.get("render.quality.integration.max_steps")
+
 flow_period_gpu = ti.field(ti.f32, shape=())
 flow_period_gpu[None] = flow_period
 
@@ -156,7 +163,7 @@ def simulate_photon(u_0, v_0, max_dphi, ds_target, curvature_step_scale, range_l
         dphi_local = ds_target * u
         
         # I tried using both dv_dphi and v as indicators of what provides a better-looking result, and I found that
-        #  using v only provides less artifacts for the same FPS. So that's what I'm using.
+        #  using v only provides fewer artifacts for the same FPS. So that's what I'm using.
         #  I can extend this in the future to only add this when my coords are near y=0, since otherwise the simulation
         #  doesn't need this extra accuracy bump. More tuning is needed.
         # _, dv_phi = relativity.black_hole_ode(u, v)
@@ -238,8 +245,8 @@ def render(frame_idx: ti.i32, t: ti.f32):
         u_0 = 1.0 / ray_origin_len
         v_0 = -tm.dot(ray_dir, e_r) / (ray_origin_len * tm.dot(ray_dir, e_t))
         
-        result = simulate_photon(u_0, v_0, 0.01, 0.05, 5, 65, 10000, e_r, e_t, t)
         
+        result = simulate_photon(u_0, v_0, integration_max_dphi, integration_ds_target, integration_curvature_step_scale, integration_range_limit, integration_max_steps, e_r, e_t, t)
         u_final = result.u
         v_final = result.v
         phi_final = result.phi
