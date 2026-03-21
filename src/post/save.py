@@ -42,7 +42,7 @@ def write_openexr(output_dir: pathlib.Path, t: float, beauty_gpu) -> None:
     :param beauty_gpu: The non-tonemapped, linear image from [0, infinity)
     """
     
-    beauty_cpu = beauty_gpu.to_numpy()
+    beauty_cpu = np.rot90(beauty_gpu.to_numpy(), k=1)
     
     output_dir.mkdir(exist_ok=True)
     output_file = output_dir / f"frame_{t:05f}.exr"
