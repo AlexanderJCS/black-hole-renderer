@@ -1,10 +1,10 @@
 [render.quality]
 fps = 24
-samples = 100
+samples = 650
 
 [render.quality.resolution]
-height = 320
-width = 640
+height = 720
+width = 1280
 
 [render.quality.integration]
 max_dphi = 0.01
@@ -19,8 +19,8 @@ exposure_value = 1.0  # units = stops
 shutter_angle_deg = 180
 
 [render.accretion]
-time_scale = 5e6  # accretion disk time scale. e.g., 10 = 10x faster orbital period
-flow_period = 1e7  # flowmap-style period, seconds
+time_scale = 2.5e6  # accretion disk time scale. e.g., 10 = 10x faster orbital period
+flow_period = 5e6  # flowmap-style period, seconds
 
 [render.accretion.noise]
 angular_scale = 128  # must be int; higher = more detail
