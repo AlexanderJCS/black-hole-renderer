@@ -1,5 +1,10 @@
+import pathlib
+
 import numpy as np
 from PIL import Image
+
+import Imath
+import OpenEXR
 
 
 def write_png(output_dir, t, img_gpu):
@@ -9,3 +14,46 @@ def write_png(output_dir, t, img_gpu):
     output_dir.mkdir(exist_ok=True)
     img = Image.fromarray((image_cpu * 255).astype(np.uint8))
     img.save(output_dir / f"frame_{t:05f}.png")
+
+
+def _write_multilayer_exr(filename: str, layers: dict[str, np.ndarray], width: int, height: int):
+    """
+    Write a multi-layer OpenEXR file.
+
+    layers: dict mapping channel names (e.g. "beauty.R") to float32 numpy arrays
+            of shape (height, width)
+    """
+    header = OpenEXR.Header(width, height)
+    header["channels"] = {
+        name: Imath.Channel(Imath.PixelType(Imath.PixelType.FLOAT))
+        for name in layers
+    }
+
+    exr = OpenEXR.OutputFile(filename, header)
+    exr.writePixels({name: arr.astype(np.float32).tobytes() for name, arr in layers.items()})
+    exr.close()
+
+
+def write_openexr(output_dir: pathlib.Path, t: float, beauty_gpu) -> None:
+    """
+    Write an OpenEXR file.
+    :param output_dir: The output directory
+    :param t: The time of the image frame.
+    :param beauty_gpu: The non-tonemapped, linear image from [0, infinity)
+    """
+    
+    beauty_cpu = beauty_gpu.to_numpy()
+    
+    output_dir.mkdir(exist_ok=True)
+    output_file = output_dir / f"frame_{t:05f}.exr"
+    
+    _write_multilayer_exr(
+        str(output_file),
+        {
+            "beauty.R": beauty_cpu[:, :, 0],
+            "beauty.G": beauty_cpu[:, :, 1],
+            "beauty.B": beauty_cpu[:, :, 2]
+        },
+        width=beauty_cpu.shape[1],
+        height=beauty_cpu.shape[0],
+    )

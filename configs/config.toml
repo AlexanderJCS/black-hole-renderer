@@ -1,3 +1,8 @@
+[save.formats]
+# 1 to save in the format, 0 to not save in the format
+png = 1
+openexr = 1
+
 [render.quality]
 fps = 24
 samples = 650

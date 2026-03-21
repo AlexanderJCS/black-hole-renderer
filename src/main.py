@@ -111,7 +111,7 @@ def sample_medium(coords_3d, u_next, observer_dir, t):
         # Falloff to remove harsh edges at the y-boundary and the ISCO
         sigma = height / 3.0
         
-        # Remove harsh boundary at ISCO by adding a taper between [R_ISCO, R_ISCO + 1]
+        # Remove harsh boundary at ISCO by adding a taper between [R_ISCO, R_ISCO + 1].
         #  This has the side effect of making the ISCO look larger than it actually is, but I think it's a fair tradeoff
         #  especially since the accretion disk is prioritizing artistic effects over physical accuracy anyway.
         sigma_multiplier = tm.smoothstep(consts.R_ISCO_SIM, consts.R_ISCO_SIM + 1.0, r)
@@ -325,9 +325,13 @@ def main():
 
         if not window.running:
             break
-
-        save.write_png(output_dir, t, srgb_image)
-
+        
+        # Save
+        if config.get("save.formats.png"):
+            save.write_png(output_dir, t, srgb_image)
+        
+        if config.get("save.formats.openexr"):
+            save.write_openexr(output_dir, t, linear_image)
 
 if __name__ == "__main__":
     main()
