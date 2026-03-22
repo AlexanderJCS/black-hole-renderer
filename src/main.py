@@ -20,11 +20,12 @@ from src.post import tonemap, save
 ti.init(arch=ti.vulkan)
 
 import consts
-from src.rendering import sky, camera_gpu, perlin
+from src.rendering import camera_gpu, perlin
 from src.physics import blackbody, relativity, accretion
 
-linear_image = ti.Vector.field(3, dtype=ti.f32, shape=consts.RESOLUTION)
-srgb_image = ti.Vector.field(3, dtype=ti.f32, shape=consts.RESOLUTION)
+linear_image = ti.Vector.field(4, dtype=ti.f32, shape=consts.RESOLUTION)
+ray_dir_image = ti.Vector.field(3, dtype=ti.f32, shape=consts.RESOLUTION)
+srgb_image = ti.Vector.field(4, dtype=ti.f32, shape=consts.RESOLUTION)
 
 flow_period = config.get("render.accretion.flow_period")
 
@@ -236,6 +237,16 @@ def simulate_photon(u_0, v_0, max_dphi, ds_target, curvature_step_scale, range_l
     return SimulationResult(u, v, phi, light, transmittance, hit_photon_sphere, e_r, e_t)
 
 
+@ti.func
+def accumulate(img, x, y, frame_idx, value):
+    if frame_idx == 0:
+        img[x, y] = value
+    else:
+        prev_val = img[x, y]
+        new_val = (prev_val * frame_idx + value) / (frame_idx + 1)
+        img[x, y] = new_val
+
+
 @ti.kernel
 def render(frame_idx: ti.i32, t: ti.f32):
     for x, y in ti.ndrange(consts.RESOLUTION[0], consts.RESOLUTION[1]):
@@ -250,10 +261,8 @@ def render(frame_idx: ti.i32, t: ti.f32):
         e_r = ray_origin_unit
         e_t = tm.normalize(tm.cross(normal, e_r))
         
-        
         u_0 = 1.0 / ray_origin_len
         v_0 = -tm.dot(ray_dir, e_r) / (ray_origin_len * tm.dot(ray_dir, e_t))
-        
         
         result = simulate_photon(u_0, v_0, integration_max_dphi, integration_ds_target, integration_curvature_step_scale, integration_range_limit, integration_max_steps, e_r, e_t, t)
         u_final = result.u
@@ -269,17 +278,13 @@ def render(frame_idx: ti.i32, t: ti.f32):
         u_term = (1.0 / u_final) * (-result.e_r * sin_phi_final + result.e_t * cos_phi_final)
         final_dir_3d = tm.normalize(v_term + u_term)
         
-        skybox_color = sky.sky_color(final_dir_3d) if result.hit_photon_sphere == 0 else tm.vec3(0.0, 0.0, 0.0)
-        
-        final_color = result.light * consts.BRIGHTNESS_MULTIPLIER + skybox_color * result.final_transmittance
+        final_color = tm.vec4(result.light * consts.BRIGHTNESS_MULTIPLIER, 1.0 - result.final_transmittance)
 
-        if not (tm.isnan(final_color.x) or tm.isnan(final_color.y) or tm.isnan(final_color.z)):
-            if frame_idx == 0:
-                linear_image[x, y] = final_color
-            else:
-                prev_color = linear_image[x, y]
-                new_color = (prev_color * frame_idx + final_color) / (frame_idx + 1)
-                linear_image[x, y] = new_color
+        any_nans = any(tm.isnan(final_color)) or any(tm.isnan(final_dir_3d))
+
+        if not any_nans:
+            accumulate(linear_image, x, y, frame_idx, final_color)
+            accumulate(ray_dir_image, x, y, frame_idx, final_dir_3d)
 
 
 def main():
@@ -331,7 +336,7 @@ def main():
             save.write_png(output_dir, t, srgb_image)
         
         if config.get("save.formats.openexr"):
-            save.write_openexr(output_dir, t, linear_image)
+            save.write_openexr(output_dir, t, linear_image, ray_dir_image)
 
 if __name__ == "__main__":
     main()

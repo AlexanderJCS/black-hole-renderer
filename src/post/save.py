@@ -34,7 +34,7 @@ def _write_multilayer_exr(filename: str, layers: dict[str, np.ndarray], width: i
     exr.close()
 
 
-def write_openexr(output_dir: pathlib.Path, t: float, beauty_gpu) -> None:
+def write_openexr(output_dir: pathlib.Path, t: float, beauty_gpu, ray_dir_img_gpu) -> None:
     """
     Write an OpenEXR file.
     :param output_dir: The output directory
@@ -43,6 +43,7 @@ def write_openexr(output_dir: pathlib.Path, t: float, beauty_gpu) -> None:
     """
     
     beauty_cpu = np.rot90(beauty_gpu.to_numpy(), k=1)
+    ray_dir_img_cpu = np.rot90(ray_dir_img_gpu.to_numpy(), k=1)
     
     output_dir.mkdir(exist_ok=True)
     output_file = output_dir / f"frame_{t:05f}.exr"
@@ -52,7 +53,11 @@ def write_openexr(output_dir: pathlib.Path, t: float, beauty_gpu) -> None:
         {
             "beauty.R": beauty_cpu[:, :, 0],
             "beauty.G": beauty_cpu[:, :, 1],
-            "beauty.B": beauty_cpu[:, :, 2]
+            "beauty.B": beauty_cpu[:, :, 2],
+            "beauty.A": beauty_cpu[:, :, 3],
+            "rayDirection.R": ray_dir_img_cpu[:, :, 0],
+            "rayDirection.G": ray_dir_img_cpu[:, :, 1],
+            "rayDirection.B": ray_dir_img_cpu[:, :, 2]
         },
         width=beauty_cpu.shape[1],
         height=beauty_cpu.shape[0],
