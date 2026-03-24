@@ -19,7 +19,7 @@ from src.post import tonemap, save
 #  It's best to use the Vulkan backend.
 ti.init(arch=ti.vulkan)
 
-import consts
+from src import consts
 from src.rendering import camera_gpu, perlin
 from src.physics import blackbody, relativity, accretion
 
