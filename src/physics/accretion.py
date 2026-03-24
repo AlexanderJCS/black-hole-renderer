@@ -13,6 +13,12 @@ def accretion_density(pos: ti.types.vector(3, dtype=ti.f32), height):
     r = tm.sqrt(pos.x ** 2 + pos.z ** 2)
     if consts.R_ISCO_SIM < r and abs(pos.y) < height:
         density = tm.pow(r, -0.75) * tm.pow(1.0 - tm.sqrt(consts.R_ISCO_SIM / r), 0.25)
+        density *= 1 - tm.smoothstep(
+            consts.ACCRETION_TAPER_START,
+            consts.ACCRETION_TAPER_END,
+            r
+        )
+        
         density *= consts.ACCRETION_ABSORPTION_COEFF
     
     return density

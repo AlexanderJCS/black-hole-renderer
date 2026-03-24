@@ -43,6 +43,9 @@ SIGMA_SB_SI = 5.6704e-8  # W m⁻² K⁻⁴ = kg s⁻³ K⁻⁴
 SIGMA_SB_SIM = SIGMA_SB_SI * MASS_SCALE / TIME_SCALE**3  # everything in sim units but Kelvin
 
 # -- RENDERING --
+ACCRETION_TAPER_START = config.get("physics.accretion.taper.start")
+ACCRETION_TAPER_END = config.get("physics.accretion.taper.end")
+
 ACCRETION_ABSORPTION_COEFF = config.get("physics.accretion.absorption")
 BRIGHTNESS_MULTIPLIER = 2 ** config.get("render.camera.exposure_value")
 

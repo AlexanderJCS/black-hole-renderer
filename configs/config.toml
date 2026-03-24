@@ -5,18 +5,18 @@ openexr = 1
 
 [render.quality]
 fps = 24
-samples = 100
+samples = 650
 
 [render.quality.resolution]
 height = 720
 width = 1280
 
 [render.quality.integration]
-max_dphi = 0.005
-ds_target = 0.025
-curvature_step_scale = 8.0
-range_limit = 75.0
-max_steps = 100000
+max_dphi = 0.01
+ds_target = 0.05
+curvature_step_scale = 5.0
+range_limit = 65.0
+max_steps = 10000
 
 [render.camera]
 gltf_path = "resources/reveal_and_rotate.glb"  # only supports glb files
@@ -52,3 +52,10 @@ solar_masses = 6.5e9  # M87 mass
 [physics.accretion]
 absorption = 5.0  # absorption coefficient multiplier
 rate = 0.1  # 0.1 * eddington accretion rate
+
+[physics.accretion.taper]
+# Taper off the accretion disk as you get farther away.
+# Units: Schwarzchild Radii
+
+start = 25
+end = 55

@@ -120,7 +120,7 @@ def sample_medium(coords_3d, u_next, observer_dir, t):
         sigma_multiplier = max(sigma_multiplier, 1e-6)  # avoid divide by 0
         
         # Gaussian falloff as you get farther away from y=0
-        y_falloff = tm.exp(-0.5 * (abs(coords_3d.y) / (sigma * sigma_multiplier)) ** 2)
+        y_falloff = tm.exp(-0.5 * (abs(coords_3d.y) / (sigma)) ** 2)
         
         emission = brightness * y_falloff
     
@@ -397,7 +397,7 @@ def main():
             render(frame_idx, accretion_time)
             tonemap.tonemap(linear_image, srgb_image)
 
-            canvas.set_image(srgb_image)
+            canvas.set_image(srgb_image)  # alpha is ignored
             window.show()
             
             if not window.running:

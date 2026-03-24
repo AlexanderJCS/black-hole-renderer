@@ -52,3 +52,10 @@ solar_masses = 6.5e9  # M87 mass
 [physics.accretion]
 absorption = 5.0  # absorption coefficient multiplier
 rate = 0.1  # 0.1 * eddington accretion rate
+
+[physics.accretion.taper]
+# Taper off the accretion disk as you get farther away.
+# Units: Schwarzchild Radii
+
+start = 25
+end = 55
