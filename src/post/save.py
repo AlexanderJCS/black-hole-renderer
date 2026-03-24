@@ -57,7 +57,8 @@ def write_openexr(output_dir: pathlib.Path, t: float, beauty_gpu, spheremap_uv_i
             "beauty.B": beauty_cpu[:, :, 2],
             "beauty.A": beauty_cpu[:, :, 3],
             "spheremapUV.R": spheremap_uv_img_cpu[:, :, 0],
-            "spheremapUV.G": spheremap_uv_img_cpu[:, :, 1]
+            "spheremapUV.G": spheremap_uv_img_cpu[:, :, 1],
+            "spheremapUV.B": np.zeros(spheremap_uv_img_cpu.shape[:-1]),
         },
         width=beauty_cpu.shape[1],
         height=beauty_cpu.shape[0],
