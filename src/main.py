@@ -46,6 +46,7 @@ SimulationResult = ti.types.struct(
     light=ti.types.vector(3, dtype=ti.f32),
     final_transmittance=ti.f32,
     exit_reason=ti.i32,
+    scattered=ti.i32,
     e_r=ti.types.vector(3, dtype=ti.f32),
     e_t=ti.types.vector(3, dtype=ti.f32)
 )
@@ -163,6 +164,7 @@ def simulate_photon(u_0, v_0, max_dphi, ds_target, curvature_step_scale, range_l
     inv_range_limit = 1.0 / (range_limit * consts.R_S_NORM)
     exit_reason = 0  # 0 = max iterations, 1 = hit photon sphere, 2 = escaped range limit, 3 = transmittance too low
     transmittance = 1.0
+    scattered = 0
     light = tm.vec3(0.0, 0.0, 0.0)
 
     # initial position
@@ -221,6 +223,7 @@ def simulate_photon(u_0, v_0, max_dphi, ds_target, curvature_step_scale, range_l
                 if not scattered:  # absorbed
                     transmittance = 0.0
                 else:  # scattered
+                    scattered = 1
                     phi_next = 0.0
                     coords_3d = interact_pos
                 
@@ -240,7 +243,7 @@ def simulate_photon(u_0, v_0, max_dphi, ds_target, curvature_step_scale, range_l
             exit_reason = 2
             break
 
-    return SimulationResult(u, v, phi, light, transmittance, exit_reason, e_r, e_t)
+    return SimulationResult(u, v, phi, light, transmittance, exit_reason, scattered, e_r, e_t)
 
 
 @ti.func
@@ -343,7 +346,15 @@ def render(frame_idx: ti.i32, t: ti.f32):
         )
         
         final_dir_3d = result_ray_dir(result)
-        final_color = tm.vec4(result.light * consts.BRIGHTNESS_MULTIPLIER, 1.0 - result.final_transmittance)
+        final_color = tm.vec4(
+            result.light * consts.BRIGHTNESS_MULTIPLIER,
+
+            # Hack: if the light scattered in the medium, the alpha = 1.0. This is because scattered rays can sample
+            #  the skybox in any direction. Since we're using a space skybox, where it averages out to essentially black
+            #  we can just set alpha to 1.0 to make sure we capture the light from the skybox.
+            #  This is not physically accurate.
+            1.0 - result.final_transmittance if not result.scattered else 1.0
+        )
 
         any_nans = any(tm.isnan(final_color)) or any(tm.isnan(final_dir_3d))
 
