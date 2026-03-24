@@ -48,7 +48,7 @@ def quaternion_to_basis(quat: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.nd
 
 
 @ti.func
-def random_gaussian() -> tm.vec2:
+def random_gaussian_vec2() -> tm.vec2:
     # Borrowed from chapter 1 of https://nvpro-samples.github.io/vk_mini_path_tracer/extras.html
     u1 = max(1e-38, ti.random())
     u2 = ti.random()
@@ -58,7 +58,7 @@ def random_gaussian() -> tm.vec2:
 
 
 @ti.func
-def start_ray(x: int, y: int) -> tm.vec3:
+def start_ray(x: int, y: int, antialiasing=1) -> tm.vec3:
     u = camera_basis_u[None]
     v = camera_basis_v[None]
     w = camera_basis_w[None]
@@ -67,7 +67,9 @@ def start_ray(x: int, y: int) -> tm.vec3:
     half_height = ti.tan(camera_fov[None] / 2.0)
     half_width = half_height * aspect
 
-    jitter = random_gaussian() * 0.375
+    jitter = tm.vec2(0.0, 0.0)
+    if antialiasing:
+        jitter = random_gaussian_vec2() * 0.375
 
     pixel_u = (x + 0.5 + jitter.x) / consts.RESOLUTION[0]
     pixel_v = (y + 0.5 + jitter.y) / consts.RESOLUTION[1]

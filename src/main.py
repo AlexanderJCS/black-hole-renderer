@@ -24,7 +24,7 @@ from src.rendering import camera_gpu, perlin
 from src.physics import blackbody, relativity, accretion
 
 linear_image = ti.Vector.field(4, dtype=ti.f32, shape=consts.RESOLUTION)
-ray_dir_image = ti.Vector.field(3, dtype=ti.f32, shape=consts.RESOLUTION)
+spheremap_uv_img = ti.Vector.field(2, dtype=ti.f32, shape=consts.RESOLUTION)
 srgb_image = ti.Vector.field(4, dtype=ti.f32, shape=consts.RESOLUTION)
 
 flow_period = config.get("render.accretion.flow_period")
@@ -156,7 +156,7 @@ def handle_interaction(interact_pos, sigma_s, sigma_t, e_r, e_t):
 
 
 @ti.func
-def simulate_photon(u_0, v_0, max_dphi, ds_target, curvature_step_scale, range_limit, max_steps, e_r, e_t, t) -> SimulationResult:
+def simulate_photon(u_0, v_0, max_dphi, ds_target, curvature_step_scale, range_limit, max_steps, e_r, e_t, t, accretion_disk=1) -> SimulationResult:
     u, v = u_0, v_0
     phi = 0.0
     inv_photon_sphere = 1.0 / (1.5 * consts.R_S_NORM)
@@ -192,9 +192,12 @@ def simulate_photon(u_0, v_0, max_dphi, ds_target, curvature_step_scale, range_l
         ds = tm.length(delta_3d)
         observer_dir = tm.normalize(-delta_3d)  # due to curved spacetime this is *not* camera_pos - coords_3d
 
-        sigma_a, sigma_s, sigma_t, rgb, emission = sample_medium(coords_3d, u_next, observer_dir, t)
+        sigma_a, sigma_s, sigma_t, rgb, emission = 0.0, 0.0, 0.0, tm.vec3(0.0), tm.vec3(0.0)
         
-        if sigma_t > 0.0:
+        if accretion_disk:
+            sigma_a, sigma_s, sigma_t, rgb, emission = sample_medium(coords_3d, u_next, observer_dir, t)
+        
+        if sigma_t > 1e-8:
             s = -tm.log(1.0 - ti.random()) / sigma_t
             
             if s >= ds:
@@ -247,6 +250,64 @@ def accumulate(img, x, y, frame_idx, value):
         img[x, y] = new_val
 
 
+@ti.func
+def result_ray_dir(result: SimulationResult) -> tm.vec3:
+    u_final = result.u
+    v_final = result.v
+    phi_final = result.phi
+    
+    # final_pos_3d = (1.0 / u_final) * (result.e_r * cos_phi_final + result.e_t * sin_phi_final)
+    
+    cos_phi_final = tm.cos(phi_final)
+    sin_phi_final = tm.sin(phi_final)
+    
+    v_term = (-v_final / u_final ** 2) * (result.e_r * cos_phi_final + result.e_t * sin_phi_final)
+    u_term = (1.0 / u_final) * (-result.e_r * sin_phi_final + result.e_t * cos_phi_final)
+    return tm.normalize(v_term + u_term)
+
+
+@ti.kernel
+def compute_spheremap_uv_img():
+    for x, y in ti.ndrange(consts.RESOLUTION[0], consts.RESOLUTION[1]):
+        ray_origin = camera_gpu.camera_pos[None]
+        ray_dir = camera_gpu.start_ray(x, y, antialiasing=0)
+        
+        normal = tm.normalize(tm.cross(ray_origin, ray_dir))
+        
+        ray_origin_len = tm.length(ray_origin)
+        ray_origin_unit = ray_origin / ray_origin_len
+        
+        e_r = ray_origin_unit
+        e_t = tm.normalize(tm.cross(normal, e_r))
+        
+        u_0 = 1.0 / ray_origin_len
+        v_0 = -tm.dot(ray_dir, e_r) / (ray_origin_len * tm.dot(ray_dir, e_t))
+        
+        result = simulate_photon(
+            u_0,
+            v_0,
+            integration_max_dphi,
+            integration_ds_target,
+            integration_curvature_step_scale,
+            integration_range_limit,
+            integration_max_steps,
+            e_r,
+            e_t,
+            0.0,
+            accretion_disk=0
+        )
+        
+        ray_dir = result_ray_dir(result)
+        
+        # UV texture coordinates for equirectangular spheremap
+        spheremap_uv = tm.vec2(
+            tm.atan2(ray_dir.y, ray_dir.x) / (2 * tm.pi) + 0.5,
+            tm.asin(ray_dir.z) / tm.pi + 0.5
+        )
+        
+        spheremap_uv_img[x, y] = spheremap_uv
+
+
 @ti.kernel
 def render(frame_idx: ti.i32, t: ti.f32):
     for x, y in ti.ndrange(consts.RESOLUTION[0], consts.RESOLUTION[1]):
@@ -264,27 +325,27 @@ def render(frame_idx: ti.i32, t: ti.f32):
         u_0 = 1.0 / ray_origin_len
         v_0 = -tm.dot(ray_dir, e_r) / (ray_origin_len * tm.dot(ray_dir, e_t))
         
-        result = simulate_photon(u_0, v_0, integration_max_dphi, integration_ds_target, integration_curvature_step_scale, integration_range_limit, integration_max_steps, e_r, e_t, t)
-        u_final = result.u
-        v_final = result.v
-        phi_final = result.phi
+        result = simulate_photon(
+            u_0,
+            v_0,
+            integration_max_dphi,
+            integration_ds_target,
+            integration_curvature_step_scale,
+            integration_range_limit,
+            integration_max_steps,
+            e_r,
+            e_t,
+            t,
+            accretion_disk=1
+        )
         
-        cos_phi_final = tm.cos(phi_final)
-        sin_phi_final = tm.sin(phi_final)
-        
-        # final_pos_3d = (1.0 / u_final) * (result.e_r * cos_phi_final + result.e_t * sin_phi_final)
-        
-        v_term = (-v_final / u_final ** 2) * (result.e_r * cos_phi_final + result.e_t * sin_phi_final)
-        u_term = (1.0 / u_final) * (-result.e_r * sin_phi_final + result.e_t * cos_phi_final)
-        final_dir_3d = tm.normalize(v_term + u_term)
-        
+        final_dir_3d = result_ray_dir(result)
         final_color = tm.vec4(result.light * consts.BRIGHTNESS_MULTIPLIER, 1.0 - result.final_transmittance)
 
         any_nans = any(tm.isnan(final_color)) or any(tm.isnan(final_dir_3d))
 
         if not any_nans:
             accumulate(linear_image, x, y, frame_idx, final_color)
-            accumulate(ray_dir_image, x, y, frame_idx, final_dir_3d)
 
 
 def main():
@@ -336,7 +397,9 @@ def main():
             save.write_png(output_dir, t, srgb_image)
         
         if config.get("save.formats.openexr"):
-            save.write_openexr(output_dir, t, linear_image, ray_dir_image)
+            compute_spheremap_uv_img()  # Only compute ray dir img if we will need it. PNG does not use it.
+            
+            save.write_openexr(output_dir, t, linear_image, spheremap_uv_img)
 
 if __name__ == "__main__":
     main()
