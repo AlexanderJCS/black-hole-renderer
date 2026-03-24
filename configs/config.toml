@@ -5,18 +5,18 @@ openexr = 1
 
 [render.quality]
 fps = 24
-samples = 650
+samples = 100
 
 [render.quality.resolution]
 height = 720
 width = 1280
 
 [render.quality.integration]
-max_dphi = 0.01
-ds_target = 0.05
-curvature_step_scale = 5.0
-range_limit = 65.0
-max_steps = 10000
+max_dphi = 0.005
+ds_target = 0.025
+curvature_step_scale = 8.0
+range_limit = 75.0
+max_steps = 100000
 
 [render.camera]
 gltf_path = "resources/reveal_and_rotate.glb"  # only supports glb files

@@ -1,0 +1,54 @@
+[save.formats]
+# 1 to save in the format, 0 to not save in the format
+png = 1
+openexr = 1
+
+[render.quality]
+fps = 24
+samples = 100
+
+[render.quality.resolution]
+height = 720
+width = 1280
+
+[render.quality.integration]
+max_dphi = 0.005
+ds_target = 0.025
+curvature_step_scale = 8.0
+range_limit = 75.0
+max_steps = 100000
+
+[render.camera]
+gltf_path = "resources/reveal_and_rotate.glb"  # only supports glb files
+exposure_value = 1.0  # units = stops
+shutter_angle_deg = 180
+
+[render.accretion]
+time_scale = 2.5e6  # accretion disk time scale. e.g., 10 = 10x faster orbital period
+flow_period = 5e6  # flowmap-style period, seconds
+
+[render.accretion.noise]
+angular_scale = 128  # must be int; higher = more detail
+radial_scale = 5.0
+img_size = 2048
+range = [100, 1]  # [radial range, angular range]. not recommended to change
+
+[debug]
+show_noise_texture = 0  # If nonzero, uses matplotlib to show the noise texture
+
+[render.accretion.noise.octaves]
+# Length of octave scales and weights must be equal. 4 octaves are recommended to balance perf and quality.
+# Lower scale = more "zoomed in"
+# Higher weight = more influence on final output
+
+scales =  [0.125, 0.25, 0.5, 1.000]
+weights = [1.000, 0.5, 0.25, 0.125]
+
+norm = 1.875  # Divide the final perlin noise value by this value to get it roughly in [-1, 1]
+
+[physics.black_hole]
+solar_masses = 6.5e9  # M87 mass
+
+[physics.accretion]
+absorption = 5.0  # absorption coefficient multiplier
+rate = 0.1  # 0.1 * eddington accretion rate
