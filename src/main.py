@@ -45,7 +45,7 @@ SimulationResult = ti.types.struct(
     phi=ti.f32,
     light=ti.types.vector(3, dtype=ti.f32),
     final_transmittance=ti.f32,
-    hit_photon_sphere=ti.i32,
+    exit_reason=ti.i32,
     e_r=ti.types.vector(3, dtype=ti.f32),
     e_t=ti.types.vector(3, dtype=ti.f32)
 )
@@ -161,7 +161,7 @@ def simulate_photon(u_0, v_0, max_dphi, ds_target, curvature_step_scale, range_l
     phi = 0.0
     inv_photon_sphere = 1.0 / (1.5 * consts.R_S_NORM)
     inv_range_limit = 1.0 / (range_limit * consts.R_S_NORM)
-    hit_photon_sphere = 0
+    exit_reason = 0  # 0 = max iterations, 1 = hit photon sphere, 2 = escaped range limit, 3 = transmittance too low
     transmittance = 1.0
     light = tm.vec3(0.0, 0.0, 0.0)
 
@@ -228,16 +228,19 @@ def simulate_photon(u_0, v_0, max_dphi, ds_target, curvature_step_scale, range_l
         u, v, phi = u_next, v_next, phi_next
 
         if transmittance < 1e-3:
+            exit_reason = 3
             break
         if u > inv_photon_sphere:
-            hit_photon_sphere = 1
+            exit_reason = 1
+            transmittance = 0.0  # transparency doesn't matter after hitting photon sphere since light doesn't escape
             break
 
         moving_away = tm.dot(delta_3d, coords_3d) > 0.0
         if u < inv_range_limit and moving_away:
+            exit_reason = 2
             break
 
-    return SimulationResult(u, v, phi, light, transmittance, hit_photon_sphere, e_r, e_t)
+    return SimulationResult(u, v, phi, light, transmittance, exit_reason, e_r, e_t)
 
 
 @ti.func
