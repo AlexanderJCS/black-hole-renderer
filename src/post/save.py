@@ -44,7 +44,7 @@ def write_openexr(output_dir: pathlib.Path, t: float, beauty_gpu, spheremap_uv_i
     """
     
     beauty_cpu = np.rot90(beauty_gpu.to_numpy(), k=1)
-    ray_dir_img_cpu = np.rot90(spheremap_uv_img_gpu.to_numpy(), k=1)
+    spheremap_uv_img_cpu = np.rot90(spheremap_uv_img_gpu.to_numpy(), k=1)
     
     output_dir.mkdir(exist_ok=True)
     output_file = output_dir / f"frame_{t:05f}.exr"
@@ -56,8 +56,8 @@ def write_openexr(output_dir: pathlib.Path, t: float, beauty_gpu, spheremap_uv_i
             "beauty.G": beauty_cpu[:, :, 1],
             "beauty.B": beauty_cpu[:, :, 2],
             "beauty.A": beauty_cpu[:, :, 3],
-            "spheremapUV.R": ray_dir_img_cpu[:, :, 0],
-            "spheremapUV.G": ray_dir_img_cpu[:, :, 1]
+            "spheremapUV.R": spheremap_uv_img_cpu[:, :, 0],
+            "spheremapUV.G": spheremap_uv_img_cpu[:, :, 1]
         },
         width=beauty_cpu.shape[1],
         height=beauty_cpu.shape[0],
