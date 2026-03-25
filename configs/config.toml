@@ -44,7 +44,8 @@ show_noise_texture = 0  # If nonzero, uses matplotlib to show the noise texture
 scales =  [0.125, 0.25, 0.5, 1.000]
 weights = [1.000, 0.5, 0.25, 0.125]
 
-noise_scale = 2.0
+# Higher = more contrast in the noise texture. Adjust to taste.
+noise_scale = 15.0
 
 [physics.black_hole]
 solar_masses = 6.5e9  # M87 mass
@@ -57,5 +58,5 @@ rate = 0.1  # 0.1 * eddington accretion rate
 # Taper off the accretion disk as you get farther away.
 # Units: Schwarzchild Radii
 
-start = 25
-end = 55
+start = 35
+end = 65

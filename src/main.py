@@ -114,8 +114,15 @@ def sample_medium(coords_3d, u_next, observer_dir, t):
         n1 = accretion_noise_at(theta, t % flow_period_val, r)
         n2 = accretion_noise_at(theta, (t + flow_period_val / 2) % flow_period_val, r)
         blend = 0.5 * (1 + tm.cos((t % flow_period_val) / flow_period_val * 2 * tm.pi))
-        
-        sigma_a *= tm.mix(n1, n2, blend)
+
+        noise = tm.mix(n1, n2, blend)
+        # Noise can still sometimes be negative or zero, which causes artifacts. I'm putting it through a softplus
+        #  function to smoothly clamp it.
+
+        if noise < 5:  # If noise > 5, then y=x is sufficiently close to y=log(1.5 + exp(x)) and we can skip this
+            noise = tm.log(1.5 + tm.exp(noise))
+
+        sigma_a *= noise
         
         sigma_s = sigma_a
         sigma_t = sigma_a + sigma_s
