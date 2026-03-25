@@ -24,6 +24,7 @@ def _write_multilayer_exr(filename: str, layers: dict[str, np.ndarray], width: i
             of shape (height, width)
     """
     header = OpenEXR.Header(width, height)
+    header["compression"] = Imath.Compression(Imath.Compression.PIZ_COMPRESSION)
     header["channels"] = {
         name: Imath.Channel(Imath.PixelType(Imath.PixelType.FLOAT))
         for name in layers
