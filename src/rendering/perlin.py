@@ -17,7 +17,7 @@ radial_scale = config.get("render.accretion.noise.radial_scale")
 
 octave_scales = config.get("render.accretion.noise.octaves.scales")
 octave_weights = config.get("render.accretion.noise.octaves.weights")
-octave_norm = config.get("render.accretion.noise.octaves.norm")
+noise_scale = config.get("render.accretion.noise.octaves.noise_scale")
 
 assert len(octave_scales) == len(octave_weights), "Octave scale and weights must have equal length"
 
@@ -161,8 +161,10 @@ def init_noise_texture():
         radius = x / noise_image.shape[1] * noise_range[0]
         
         noise = 0.0
+        weight_sum = 0.0
         for i in ti.static(range(len(octave_weights))):
             weight = octave_weights[i]
+            weight_sum += weight
             scale = octave_scales[i]
             
             noise += weight * compute_perlin_noise(
@@ -170,8 +172,9 @@ def init_noise_texture():
                 theta * angular_scale * scale,
                 angular_period * scale
             )
-        
-        noise /= octave_norm
+
+        noise /= weight_sum
+        noise *= noise_scale
         
         noise = 0.5 * noise + 0.5
         

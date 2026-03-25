@@ -393,6 +393,7 @@ def main():
     frame_times = np.arange(t0, tf, 1 / fps) if abs(tf - t0) > 1e-6 else np.array([0])
     
     for t in tqdm(frame_times):
+        t = 2.0
         for frame_idx in range(config.get("render.quality.samples")):  # samples per frame
             sample_time = t + shutter_open_time * np.random.random()
             accretion_time = sample_time * accretion_time_scale
