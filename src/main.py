@@ -79,8 +79,10 @@ def accretion_noise_at(theta_radians, t, r):
 @ti.func
 def sample_medium(coords_3d, u_next, observer_dir, t):
     height = 0.25
-    
-    sigma_a = accretion.accretion_density(coords_3d, height)
+
+    r = tm.length(coords_3d.xz)
+    taper = accretion.accretion_taper(r)
+    sigma_a = accretion.accretion_density(coords_3d, r, height, taper)
     
     sigma_s = 0.0
     sigma_t = 0.0
@@ -88,19 +90,20 @@ def sample_medium(coords_3d, u_next, observer_dir, t):
     emission = 0.0
     
     if sigma_a > 0.0:
-        r = tm.length(coords_3d.xz)
-
         # Falloff to remove harsh edges at the y-boundary and the ISCO
         sigma = height / 3.0
 
         # Remove harsh boundary at ISCO by adding a taper between [R_ISCO, R_ISCO + 1].
         #  This has the side effect of making the ISCO look larger than it actually is, but I think it's a fair tradeoff
         #  especially since the accretion disk is prioritizing artistic effects over physical accuracy anyway.
-        sigma_multiplier = tm.smoothstep(consts.R_ISCO_SIM, consts.R_ISCO_SIM + 1.0, r)
-        sigma_multiplier = max(sigma_multiplier, 1e-6)  # avoid divide by 0
+        isco_multiplier = tm.smoothstep(consts.R_ISCO_SIM, consts.R_ISCO_SIM + 1.0, r)
+        isco_multiplier = max(isco_multiplier, 1e-6)  # avoid divide by 0
+
+        # Taper off y-value at the accretion taper
+        taper_multiplier = taper
 
         # Gaussian falloff as you get farther away from y=0
-        y_falloff = tm.exp(-0.5 * (abs(coords_3d.y) / (sigma * sigma_multiplier)) ** 2)
+        y_falloff = tm.exp(-0.5 * (abs(coords_3d.y) / (sigma * isco_multiplier * taper_multiplier)) ** 2)
 
         sigma_a *= y_falloff
 

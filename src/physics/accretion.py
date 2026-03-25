@@ -5,20 +5,23 @@ from src import consts
 
 
 @ti.func
-def accretion_density(pos: ti.types.vector(3, dtype=ti.f32), height):
+def accretion_taper(r):
+    return 1 - tm.smoothstep(
+        consts.ACCRETION_TAPER_START,
+        consts.ACCRETION_TAPER_END,
+        r
+    )
+
+
+@ti.func
+def accretion_density(pos: ti.types.vector(3, dtype=ti.f32), r, height, taper):
     # accretion_absorption if inside the cylinder (with a hole in the middle), otherwise 0
     # the cylinder's inner radius is R_MS, outer radius is R_S * 10, and height is 0.25
     
     density = 0.0
-    r = tm.sqrt(pos.x ** 2 + pos.z ** 2)
     if consts.R_ISCO_SIM < r and abs(pos.y) < height:
         density = tm.pow(r, -0.75) * tm.pow(1.0 - tm.sqrt(consts.R_ISCO_SIM / r), 0.25)
-        density *= 1 - tm.smoothstep(
-            consts.ACCRETION_TAPER_START,
-            consts.ACCRETION_TAPER_END,
-            r
-        )
-        
+        density *= taper
         density *= consts.ACCRETION_ABSORPTION_COEFF
     
     return density
