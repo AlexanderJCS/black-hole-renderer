@@ -207,12 +207,13 @@ def simulate_photon(u_0, v_0, max_dphi, ds_target, curvature_step_scale, range_l
         ds = tm.length(delta_3d)
         observer_dir = tm.normalize(-delta_3d)  # due to curved spacetime this is *not* camera_pos - coords_3d
 
-        sigma_a, sigma_s, sigma_t, rgb, emission = 0.0, 0.0, 0.0, tm.vec3(0.0), tm.vec3(0.0)
+        # Set sigma_t to 1.0 to prevent false divide by 0 warnings
+        sigma_a, sigma_s, sigma_t, rgb, emission = 0.0, 0.0, 1.0, tm.vec3(0.0), tm.vec3(0.0)
         
         if accretion_disk:
             sigma_a, sigma_s, sigma_t, rgb, emission = sample_medium(coords_3d, u_next, observer_dir, t)
         
-        if sigma_t > 1e-8:
+        if sigma_t > 1e-8 and accretion_disk:
             s = -tm.log(1.0 - ti.random()) / sigma_t
             
             if s >= ds:

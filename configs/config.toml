@@ -1,11 +1,11 @@
 [save.formats]
 # 1 to save in the format, 0 to not save in the format
-png = 1
+png = 0
 openexr = 1
 
 [render.quality]
 fps = 24
-samples = 650
+samples = 150
 
 [render.quality.resolution]
 height = 720
@@ -24,7 +24,7 @@ exposure_value = 1.0  # units = stops
 shutter_angle_deg = 180
 
 [render.accretion]
-time_scale = 2.5e6  # accretion disk time scale. e.g., 10 = 10x faster orbital period
+time_scale = 2.0e6  # accretion disk time scale. e.g., 10 = 10x faster orbital period
 flow_period = 5e6  # flowmap-style period, seconds
 
 [render.accretion.noise]
@@ -58,5 +58,5 @@ rate = 0.1  # 0.1 * eddington accretion rate
 # Taper off the accretion disk as you get farther away.
 # Units: Schwarzchild Radii
 
-start = 35
-end = 65
+start = 35.0
+end = 65.0
