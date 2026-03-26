@@ -7,13 +7,13 @@ import Imath
 import OpenEXR
 
 
-def write_png(output_dir, t, img_gpu):
+def write_png(output_dir, frame_idx, img_gpu):
     image_cpu = np.rot90(img_gpu.to_numpy(), k=1)
     
     # save image
     output_dir.mkdir(exist_ok=True)
     img = Image.fromarray((image_cpu * 255).astype(np.uint8))
-    img.save(output_dir / f"frame_{t:05f}.png")
+    img.save(output_dir / f"frame_{frame_idx:04d}.png")
 
 
 def _write_multilayer_exr(filename: str, layers: dict[str, np.ndarray], width: int, height: int):
@@ -35,11 +35,11 @@ def _write_multilayer_exr(filename: str, layers: dict[str, np.ndarray], width: i
     exr.close()
 
 
-def write_openexr(output_dir: pathlib.Path, t: float, beauty_gpu, spheremap_uv_img_gpu) -> None:
+def write_openexr(output_dir: pathlib.Path, frame_idx: int, beauty_gpu, spheremap_uv_img_gpu) -> None:
     """
     Write an OpenEXR file.
     :param output_dir: The output directory
-    :param t: The time of the image frame.
+    :param frame_idx: Index of the frame, used for naming the output file
     :param beauty_gpu: The non-tonemapped, linear image from [0, infinity)
     :param spheremap_uv_img_gpu: The UV of the image for spheremapping
     """
@@ -48,7 +48,7 @@ def write_openexr(output_dir: pathlib.Path, t: float, beauty_gpu, spheremap_uv_i
     spheremap_uv_img_cpu = np.rot90(spheremap_uv_img_gpu.to_numpy(), k=1)
     
     output_dir.mkdir(exist_ok=True)
-    output_file = output_dir / f"frame_{t:05f}.exr"
+    output_file = output_dir / f"frame_{frame_idx:04d}.exr"
     
     _write_multilayer_exr(
         str(output_file),

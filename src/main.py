@@ -261,12 +261,12 @@ def simulate_photon(u_0, v_0, max_dphi, ds_target, curvature_step_scale, range_l
 
 
 @ti.func
-def accumulate(img, x, y, frame_idx, value):
-    if frame_idx == 0:
+def accumulate(img, x, y, sample_idx, value):
+    if sample_idx == 0:
         img[x, y] = value
     else:
         prev_val = img[x, y]
-        new_val = (prev_val * frame_idx + value) / (frame_idx + 1)
+        new_val = (prev_val * sample_idx + value) / (sample_idx + 1)
         img[x, y] = new_val
 
 
@@ -329,7 +329,7 @@ def compute_spheremap_uv_img():
 
 
 @ti.kernel
-def render(frame_idx: ti.i32, t: ti.f32):
+def render(sample_idx: ti.i32, t: ti.f32):
     for x, y in ti.ndrange(consts.RESOLUTION[0], consts.RESOLUTION[1]):
         ray_origin = camera_gpu.camera_pos[None]
         ray_dir = camera_gpu.start_ray(x, y)
@@ -373,7 +373,7 @@ def render(frame_idx: ti.i32, t: ti.f32):
         any_nans = any(tm.isnan(final_color)) or any(tm.isnan(final_dir_3d))
 
         if not any_nans:
-            accumulate(linear_image, x, y, frame_idx, final_color)
+            accumulate(linear_image, x, y, sample_idx, final_color)
 
 
 def main():
@@ -399,16 +399,19 @@ def main():
     shutter_open_time = shutter_angle / 360 / fps
     
     frame_times = np.arange(t0, tf, 1 / fps) if abs(tf - t0) > 1e-6 else np.array([0])
-    
+
+    frame = 0
     for t in tqdm(frame_times):
-        for frame_idx in range(config.get("render.quality.samples")):  # samples per frame
+        frame += 1
+
+        for sample_idx in range(config.get("render.quality.samples")):  # samples per frame
             sample_time = t + shutter_open_time * np.random.random()
             accretion_time = sample_time * accretion_time_scale
             
             translation, rotation, scale = anim.camera_at_time(sample_time)
             camera_gpu.set_camera(translation, rotation, anim.camera_fov)
             
-            render(frame_idx, accretion_time)
+            render(sample_idx, accretion_time)
             tonemap.tonemap(linear_image, srgb_image)
 
             canvas.set_image(srgb_image)  # alpha is ignored
@@ -422,12 +425,12 @@ def main():
         
         # Save
         if config.get("save.formats.png"):
-            save.write_png(output_dir, t, srgb_image)
+            save.write_png(output_dir, frame, srgb_image)
         
         if config.get("save.formats.openexr"):
             compute_spheremap_uv_img()  # Only compute ray dir img if we will need it. PNG does not use it.
             
-            save.write_openexr(output_dir, t, linear_image, spheremap_uv_img)
+            save.write_openexr(output_dir, frame, linear_image, spheremap_uv_img)
 
 if __name__ == "__main__":
     main()
