@@ -1,15 +1,15 @@
 [save.formats]
 # 1 to save in the format, 0 to not save in the format
-png = 0
+png = 1
 openexr = 1
 
 [render.quality]
 fps = 24
-samples = 150
+samples = 125
 
 [render.quality.resolution]
-height = 720
-width = 1280
+height = 2160
+width = 3840
 
 [render.quality.integration]
 max_dphi = 0.01
