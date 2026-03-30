@@ -5,11 +5,11 @@ openexr = 1
 
 [render.quality]
 fps = 24
-samples = 125
+samples = 150
 
 [render.quality.resolution]
-height = 2160
-width = 3840
+height = 720
+width = 1280
 
 [render.quality.integration]
 max_dphi = 0.01
