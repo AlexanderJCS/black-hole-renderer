@@ -26,7 +26,6 @@ assert len(octave_scales) == len(octave_weights), "Octave scale and weights must
 
 noise_image = ti.field(dtype=ti.f32, shape=(noise_img_xz, noise_img_y, noise_img_xz))
 
-
 possible_vectors_cpu = np.array([v for v in itertools.product([-1, 0, 1], repeat=3) if any(v)], dtype=np.float32)
 possible_vectors_cpu = possible_vectors_cpu / np.linalg.norm(possible_vectors_cpu, axis=1, keepdims=True)
 
@@ -37,10 +36,11 @@ POSSIBLE_VECTORS_LEN = len(possible_vectors_cpu)
 
 
 def show_noise_texture():
-    import matplotlib.pyplot as plt
-    plt.imshow(noise_image.to_numpy(), cmap="gray")
-    plt.axis("off")
-    plt.show()
+    # import matplotlib.pyplot as plt
+    # plt.imshow(noise_image.to_numpy(), cmap="gray")
+    # plt.axis("off")
+    # plt.show()
+    pass
 
 
 @ti.func
@@ -183,10 +183,10 @@ def sample_noise_texture(radius, y, theta):
 @ti.kernel
 def init_noise_texture():
     for x, y, z in ti.ndrange(*noise_image.shape):
-        theta = z / noise_image.shape[0] * noise_range[1]
+        theta = z / noise_image.shape[2] * noise_range[1]
         world_y = y / noise_image.shape[1] - 0.5  # [-0.5, 0.5]
-        radius = x / noise_image.shape[2] * noise_range[0]
-        
+        radius = x / noise_image.shape[0] * noise_range[0]
+
         noise = 0.0
         weight_sum = 0.0
         for i in ti.static(range(len(octave_weights))):
