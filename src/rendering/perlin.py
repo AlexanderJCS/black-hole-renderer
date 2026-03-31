@@ -184,12 +184,8 @@ def sample_noise_texture(radius, theta, y_world):
     x = radius * noise_image.shape[0] / noise_range[0]
     y = theta * noise_image.shape[1] / noise_range[1]
     
-    # Let's say z maps symmetrically. Assuming noise_range[0] implies a spatial scale,
-    # we can just map z = (y_world / noise_range[0] + 0.5) * noise_image.shape[2]
-    # Wait, the user said "x = radial, y = theta, z = y_world".
-    # Since perlin noise goes from -range ... +range, let's map it smoothly.
-    
-    z = (y_world + noise_range[0] / 2.0) * noise_image.shape[2] / noise_range[0]
+    # Solving for z, y_world = z / noise_image.shape[2] * 1 - 0.5
+    z = (y_world + 0.5) * noise_image.shape[2]
     
     # Wrap y (theta) -> index 1
     return utils.trilinear(x, y, z, noise_image, 0, 1, 0)
@@ -214,7 +210,7 @@ def init_noise_texture():
             noise += weight * compute_perlin_noise(
                 radius * radial_scale * scale,
                 theta * angular_scale * scale,
-                y_world * 100 * scale,
+                y_world * 10 * scale,
                 angular_period * scale
             )
 
