@@ -28,7 +28,7 @@ time_scale = 2.0e6  # accretion disk time scale. e.g., 10 = 10x faster orbital p
 flow_period = 5e6  # flowmap-style period, seconds
 
 [render.accretion.noise]
-angular_scale = 128  # must be int; higher = more detail
+angular_scale = 256  # must be int; higher = more detail
 radial_scale = 5.0
 img_size = 2048
 range = [100, 1]  # [radial range, angular range]. not recommended to change
@@ -41,8 +41,8 @@ show_noise_texture = 0  # If nonzero, uses matplotlib to show the noise texture
 # Lower scale = more "zoomed in"
 # Higher weight = more influence on final output
 
-scales =  [0.125, 0.25, 0.5, 1.000]
-weights = [1.000, 0.5, 0.25, 0.125]
+scales =  [0.125, 0.25, 0.5, 1.0, 2.00]
+weights = [1.000, 0.75, 0.5, 0.3, 0.25]
 
 # Higher = more contrast in the noise texture. Adjust to taste.
 noise_scale = 15.0
