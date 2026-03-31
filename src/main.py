@@ -66,14 +66,14 @@ def integrate_rk4(u, v, dphi):
 
 
 @ti.func
-def accretion_noise_at(theta_radians, t, r):
+def accretion_noise_at(theta_radians, t, r, y_world):
     period_at_radius = relativity.coordinate_orbital_period(r, consts.R_S_NORM) / consts.TIME_SCALE
     rotation_radians = (t / period_at_radius) * 2 * tm.pi
     
     theta_moving = theta_radians + rotation_radians
     theta_norm = (theta_moving / (2 * tm.pi)) % 1.0  # normalize to [0, 1) for tiling the noise
     
-    return perlin.sample_noise_texture(r, theta_norm)
+    return perlin.sample_noise_texture(r, theta_norm, y_world)
 
 
 @ti.func
@@ -111,8 +111,8 @@ def sample_medium(coords_3d, u_next, observer_dir, t):
         
         flow_period_val = flow_period_gpu[None]
         
-        n1 = accretion_noise_at(theta, t % flow_period_val, r)
-        n2 = accretion_noise_at(theta, (t + flow_period_val / 2) % flow_period_val, r)
+        n1 = accretion_noise_at(theta, t % flow_period_val, r, coords_3d.y)
+        n2 = accretion_noise_at(theta, (t + flow_period_val / 2) % flow_period_val, r, coords_3d.y)
         blend = 0.5 * (1 + tm.cos((t % flow_period_val) / flow_period_val * 2 * tm.pi))
 
         noise = tm.mix(n1, n2, blend)
@@ -300,8 +300,12 @@ def compute_spheremap_uv_img():
         e_r = ray_origin_unit
         e_t = tm.normalize(tm.cross(normal, e_r))
         
+        dir_dot_et = tm.dot(ray_dir, e_t)
+        if abs(dir_dot_et) < 1e-10:
+            dir_dot_et = 1e-10 if dir_dot_et >= 0 else -1e-10
+            
         u_0 = 1.0 / ray_origin_len
-        v_0 = -tm.dot(ray_dir, e_r) / (ray_origin_len * tm.dot(ray_dir, e_t))
+        v_0 = -tm.dot(ray_dir, e_r) / (ray_origin_len * dir_dot_et)
         
         result = simulate_photon(
             u_0,
@@ -342,8 +346,12 @@ def render(sample_idx: ti.i32, t: ti.f32):
         e_r = ray_origin_unit
         e_t = tm.normalize(tm.cross(normal, e_r))
         
+        dir_dot_et = tm.dot(ray_dir, e_t)
+        if abs(dir_dot_et) < 1e-10:
+            dir_dot_et = 1e-10 if dir_dot_et >= 0 else -1e-10
+            
         u_0 = 1.0 / ray_origin_len
-        v_0 = -tm.dot(ray_dir, e_r) / (ray_origin_len * tm.dot(ray_dir, e_t))
+        v_0 = -tm.dot(ray_dir, e_r) / (ray_origin_len * dir_dot_et)
         
         result = simulate_photon(
             u_0,
