@@ -2,6 +2,7 @@ from pygltflib import GLTF2
 import numpy as np
 
 from src.gltf import gltf_utils
+from src import config
 
 
 class CameraAnimation:
@@ -55,8 +56,13 @@ class CameraAnimation:
                 self.t_final = max(self.t_final, times[-1]) if self.t_final else times[-1]
     
     def _init_camera_node(self):
+        camera_name = config.get("render.camera.camera_name")
+        
         for node_idx, node in enumerate(self.gltf.nodes):
             if node.camera is None:
+                continue
+            
+            if node.name != camera_name:
                 continue
             
             self.camera_node = node
