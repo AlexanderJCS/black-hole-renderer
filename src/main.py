@@ -457,6 +457,7 @@ def render_cubemap(window, canvas, frame_times, shutter_open_time, accretion_tim
                 accretion_time = sample_time * accretion_time_scale
                 
                 translation, rotation, scale = anim.camera_at_time(sample_time)
+                translation = np.array([4.80332, 11.8818, -500.129])  # TODO: hard-coded constant for shot 0
                 camera_gpu.set_camera_basis(translation, camera_forward, camera_up, np.radians(90))
                 
                 render(sample_idx, accretion_time)

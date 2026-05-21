@@ -1,15 +1,15 @@
 [save.formats]
 # 1 to save in the format, 0 to not save in the format
-png = 1
+png = 0
 openexr = 1
 
 [render.quality]
 fps = 24
-samples = 125
+samples = 48
 
 [render.quality.resolution]
-height = 720
-width = 1280
+height = 12000
+width = 12000
 
 [render.quality.integration]
 max_dphi = 0.01
@@ -19,7 +19,7 @@ range_limit = 65.0
 max_steps = 10000
 
 [render.camera]
-gltf_path = "resources/shot_1.glb"  # only supports glb files
+gltf_path = "resources/short_film/shot_0.glb"  # only supports glb files
 cubemap = 1  # render the scene as a cubemap skybox; 0 for false, 1 for true
 exposure_value = 1.0  # units = stops
 shutter_angle_deg = 180
