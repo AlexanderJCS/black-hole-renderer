@@ -5,7 +5,7 @@ openexr = 1
 
 [render.quality]
 fps = 24
-samples = 1
+samples = 64
 
 # Due to the hairy ball theorem, there is a discontinuity ("seam") in the skymap UVs.
 # This discontinuity is impossible to get rid of, but we can rotate it to hide the seam by rotating it about the z-axis.
@@ -20,8 +20,8 @@ samples = 1
 seam_angle_deg = 0
 
 [render.quality.resolution]
-height = 480
-width = 640
+height = 2160
+width = 3840
 
 [render.quality.integration]
 max_dphi = 0.01
