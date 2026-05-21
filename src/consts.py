@@ -59,3 +59,5 @@ IMAGE_HEIGHT_PX = config.get("render.quality.resolution.height")
 # In cubemap rendering, the width/height should be the same
 IMAGE_WIDTH_PX = config.get("render.quality.resolution.width") if not CUBEMAP_RENDERING else IMAGE_HEIGHT_PX
 RESOLUTION = (IMAGE_WIDTH_PX, IMAGE_HEIGHT_PX)
+
+SEAM_ANGLE_RAD = np.radians(config.get("render.quality.seam_angle_deg"))

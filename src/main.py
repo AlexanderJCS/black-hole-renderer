@@ -320,9 +320,17 @@ def compute_spheremap_uv_img():
         ray_dir = result_ray_dir(result)
         
         # UV texture coordinates for equirectangular spheremap
+        # Rotate ray_dir in XY plane by -seam_angle before computing longitude
+        cos_s = tm.cos(-consts.SEAM_ANGLE_RAD)
+        sin_s = tm.sin(-consts.SEAM_ANGLE_RAD)
+        rotated_x = ray_dir.x * cos_s - ray_dir.y * sin_s
+        rotated_y = ray_dir.x * sin_s + ray_dir.y * cos_s
+        
+        angle = tm.mod(tm.atan2(rotated_y, rotated_x) + 2.0 * tm.pi, 2.0 * tm.pi)
+        
         spheremap_uv = tm.vec2(
-            tm.atan2(ray_dir.y, ray_dir.x) / (2 * tm.pi) + 0.5,
-            tm.asin(ray_dir.z) / tm.pi + 0.5
+            angle / (2.0 * tm.pi),
+            tm.asin(tm.clamp(ray_dir.z, -1.0, 1.0)) / tm.pi + 0.5
         )
         
         spheremap_uv_img[x, y] = spheremap_uv
