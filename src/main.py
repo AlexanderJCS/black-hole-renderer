@@ -403,12 +403,14 @@ def combine_cubemap_images(images):
     #  Below are the required transformations (in Y-up coordinates):
     #  -X: 90 deg CCW
     #  +X: 90 deg CCW
+    #  +Y: 180 deg
     #  -Z: 90 deg CCW
     #  +Z: 90 deg CCW
     # Below, I apply them
     
     images[0] = np.rot90(images[0], k=1)  # -X
     images[1] = np.rot90(images[1], k=1)  # +X
+    images[2] = np.rot90(images[2], k=2)  # +Y
     images[4] = np.rot90(images[4], k=1)  # -Z
     images[5] = np.rot90(images[5], k=1)  # +Z
     
@@ -455,7 +457,6 @@ def render_cubemap(window, canvas, frame_times, shutter_open_time, accretion_tim
                 accretion_time = sample_time * accretion_time_scale
                 
                 translation, rotation, scale = anim.camera_at_time(sample_time)
-                translation = np.array([15.0, 15.0, 15.0])
                 camera_gpu.set_camera_basis(translation, camera_forward, camera_up, np.radians(90))
                 
                 render(sample_idx, accretion_time)
