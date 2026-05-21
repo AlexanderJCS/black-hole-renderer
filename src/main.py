@@ -376,6 +376,112 @@ def render(sample_idx: ti.i32, t: ti.f32):
             accumulate(linear_image, x, y, sample_idx, final_color)
 
 
+def blit(img_a, img_b, x, y):
+    img_a[y:y + img_b.shape[0], x:x + img_b.shape[1]] = img_b
+
+
+def combine_cubemap_images(images):
+    """
+    Combines all images into one cubemap
+    :param images: The images in the order: [+X, -X, +Y, -Y, +Z, -Z]
+    :return: A cubemap
+    """
+    
+    assert len(images) == 6
+    
+    for img in images[1:]:
+        assert img.shape == images[0].shape
+    
+    cubemap_img = np.zeros_like(images[0], shape=images[0].shape * np.array([4, 4, 1]))
+    
+    # I am following Blender's default UV map for a cube
+    # Blender splits the UV map into 8x8 mini-squares, whose length I will call one mini from now on
+    # The Y-up -> Z-up conversion is also baked in
+    mini = cubemap_img.shape[0] // 8
+    
+    # Likely due to the Y-up -> Z-up conversion, many faces need to be rotated to be correct.
+    #  Below are the required transformations (in Y-up coordinates):
+    #  -X: 90 deg CCW
+    #  +X: 90 deg CCW
+    #  -Z: 90 deg CCW
+    #  +Z: 90 deg CCW
+    # Below, I apply them
+    
+    images[0] = np.rot90(images[0], k=1)  # -X
+    images[1] = np.rot90(images[1], k=1)  # +X
+    images[4] = np.rot90(images[4], k=1)  # -Z
+    images[5] = np.rot90(images[5], k=1)  # +Z
+    
+    # Now we blit the images!
+    blit(cubemap_img, images[0], 3 * mini, 2 * mini)
+    blit(cubemap_img, images[1], 3 * mini, 6 * mini)
+    blit(cubemap_img, images[2], 5 * mini, 2 * mini)
+    blit(cubemap_img, images[3], 1 * mini, 2 * mini)
+    blit(cubemap_img, images[4], 3 * mini, 4 * mini)
+    blit(cubemap_img, images[5], 3 * mini, 0 * mini)
+    
+    return cubemap_img
+    
+
+def render_cubemap(window, canvas, frame_times, shutter_open_time, accretion_time_scale, anim, output_dir):
+    camera_forward_vecs = np.array([
+        [+1, 0, 0],  # +X
+        [-1, 0, 0],  # -X
+        [0, +1, 0],  # +Y
+        [0, -1, 0],  # -Y
+        [0, 0, +1],  # +Z
+        [0, 0, -1],  # -Z
+    ])
+    
+    camera_up_vecs = np.array([
+        [0, -1, 0],  # +X
+        [0, -1, 0],  # -X
+        [0, 0, +1],  # +Y
+        [0, 0, -1],  # -Y
+        [0, -1, 0],  # +Z
+        [0, -1, 0],  # -Z
+    ])
+    
+    frame = 0
+    for t in tqdm(frame_times):
+        frame += 1
+        
+        linear_images = []
+        spheremap_uv_images = []
+        
+        for camera_forward, camera_up in zip(camera_forward_vecs, camera_up_vecs):
+            for sample_idx in range(config.get("render.quality.samples")):
+                sample_time = t + shutter_open_time * np.random.random()
+                accretion_time = sample_time * accretion_time_scale
+                
+                translation, rotation, scale = anim.camera_at_time(sample_time)
+                translation = np.array([15.0, 15.0, 15.0])
+                camera_gpu.set_camera_basis(translation, camera_forward, camera_up, np.radians(90))
+                
+                render(sample_idx, accretion_time)
+                tonemap.tonemap(linear_image, srgb_image)
+                
+                canvas.set_image(srgb_image)  # alpha is ignored
+                window.show()
+                
+                if not window.running:
+                    break
+            
+            if not window.running:
+                break
+            
+            compute_spheremap_uv_img()
+            
+            linear_images.append(np.rot90(linear_image.to_numpy(), k=1))
+            spheremap_uv_images.append(np.rot90(spheremap_uv_img.to_numpy(), k=1))
+        
+        combined_linear = combine_cubemap_images(linear_images)
+        combined_spheremap = combine_cubemap_images(spheremap_uv_images)
+        
+        if config.get("save.formats.openexr"):
+            save.write_openexr(output_dir, frame, combined_linear, combined_spheremap)
+            
+
 def main():
     camera_data = GLTF2().load_binary(config.get("render.camera.gltf_path"))
     anim = CameraAnimation(camera_data)
@@ -399,38 +505,43 @@ def main():
     shutter_open_time = shutter_angle / 360 / fps
     
     frame_times = np.arange(t0, tf, 1 / fps) if abs(tf - t0) > 1e-6 else np.array([0])
-
-    frame = 0
-    for t in tqdm(frame_times):
-        frame += 1
-
-        for sample_idx in range(config.get("render.quality.samples")):  # samples per frame
-            sample_time = t + shutter_open_time * np.random.random()
-            accretion_time = sample_time * accretion_time_scale
-            
-            translation, rotation, scale = anim.camera_at_time(sample_time)
-            camera_gpu.set_camera(translation, rotation, anim.camera_fov)
-            
-            render(sample_idx, accretion_time)
-            tonemap.tonemap(linear_image, srgb_image)
-
-            canvas.set_image(srgb_image)  # alpha is ignored
-            window.show()
-            
+    
+    # TODO: this code is a mess - there should be two functions: render_cubemap() and render_flatscreen()
+    #  then shared code should be extracted into their own functions.
+    if consts.CUBEMAP_RENDERING:
+        render_cubemap(window, canvas, frame_times, shutter_open_time, accretion_time_scale, anim, output_dir)
+    else:
+        frame = 0
+        for t in tqdm(frame_times):
+            frame += 1
+    
+            for sample_idx in range(config.get("render.quality.samples")):  # samples per frame
+                sample_time = t + shutter_open_time * np.random.random()
+                accretion_time = sample_time * accretion_time_scale
+                
+                translation, rotation, scale = anim.camera_at_time(sample_time)
+                camera_gpu.set_camera_quat(translation, rotation, anim.camera_fov)
+                
+                render(sample_idx, accretion_time)
+                tonemap.tonemap(linear_image, srgb_image)
+    
+                canvas.set_image(srgb_image)  # alpha is ignored
+                window.show()
+                
+                if not window.running:
+                    break
+    
             if not window.running:
                 break
-
-        if not window.running:
-            break
-        
-        # Save
-        if config.get("save.formats.png"):
-            save.write_png(output_dir, frame, srgb_image)
-        
-        if config.get("save.formats.openexr"):
-            compute_spheremap_uv_img()  # Only compute ray dir img if we will need it. PNG does not use it.
             
-            save.write_openexr(output_dir, frame, linear_image, spheremap_uv_img)
+            # Save
+            if config.get("save.formats.png"):
+                save.write_png(output_dir, frame, srgb_image)
+            
+            if config.get("save.formats.openexr"):
+                compute_spheremap_uv_img()  # Only compute ray dir img if we will need it. PNG does not use it.
+                
+                save.write_openexr(output_dir, frame, linear_image, spheremap_uv_img)
 
 if __name__ == "__main__":
     main()

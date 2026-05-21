@@ -8,8 +8,8 @@ fps = 24
 samples = 125
 
 [render.quality.resolution]
-height = 2160
-width = 3840
+height = 720
+width = 1280
 
 [render.quality.integration]
 max_dphi = 0.01
@@ -20,6 +20,7 @@ max_steps = 10000
 
 [render.camera]
 gltf_path = "resources/shot_1.glb"  # only supports glb files
+cubemap = 1  # render the scene as a cubemap skybox; 0 for false, 1 for true
 exposure_value = 1.0  # units = stops
 shutter_angle_deg = 180
 

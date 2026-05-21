@@ -44,8 +44,15 @@ def write_openexr(output_dir: pathlib.Path, frame_idx: int, beauty_gpu, spherema
     :param spheremap_uv_img_gpu: The UV of the image for spheremapping
     """
     
-    beauty_cpu = np.rot90(beauty_gpu.to_numpy(), k=1)
-    spheremap_uv_img_cpu = np.rot90(spheremap_uv_img_gpu.to_numpy(), k=1)
+    if isinstance(beauty_gpu, np.ndarray):
+        beauty_cpu = beauty_gpu
+    else:
+        beauty_cpu = np.rot90(beauty_gpu.to_numpy(), k=1)
+    
+    if isinstance(spheremap_uv_img_gpu, np.ndarray):
+        spheremap_uv_img_cpu = spheremap_uv_img_gpu
+    else:
+        spheremap_uv_img_cpu = np.rot90(spheremap_uv_img_gpu.to_numpy(), k=1)
     
     output_dir.mkdir(exist_ok=True)
     output_file = output_dir / f"frame_{frame_idx:04d}.exr"

@@ -49,6 +49,13 @@ ACCRETION_TAPER_END = config.get("physics.accretion.taper.end")
 ACCRETION_ABSORPTION_COEFF = config.get("physics.accretion.absorption")
 BRIGHTNESS_MULTIPLIER = 2 ** config.get("render.camera.exposure_value")
 
+CUBEMAP_RENDERING = config.get("render.camera.cubemap")
+
+if config.get("save.formats.png") and CUBEMAP_RENDERING:
+    print(f"WARNING: PNG format not supported with cubemap output. PNG will not be saved.")
+
 IMAGE_HEIGHT_PX = config.get("render.quality.resolution.height")
-IMAGE_WIDTH_PX = config.get("render.quality.resolution.width")
+
+# In cubemap rendering, the width/height should be the same
+IMAGE_WIDTH_PX = config.get("render.quality.resolution.width") if not CUBEMAP_RENDERING else IMAGE_HEIGHT_PX
 RESOLUTION = (IMAGE_WIDTH_PX, IMAGE_HEIGHT_PX)

@@ -4,19 +4,51 @@ import taichi.math as tm
 
 from src import consts
 
-camera_basis_u = ti.Vector.field(3, dtype=ti.f32, shape=())
-camera_basis_v = ti.Vector.field(3, dtype=ti.f32, shape=())
-camera_basis_w = ti.Vector.field(3, dtype=ti.f32, shape=())
+camera_basis_u = ti.Vector.field(3, dtype=ti.f32, shape=())  # camera right
+camera_basis_v = ti.Vector.field(3, dtype=ti.f32, shape=())  # camera up
+camera_basis_w = ti.Vector.field(3, dtype=ti.f32, shape=())  # camera forward
 camera_pos = ti.Vector.field(3, dtype=ti.f32, shape=())
 
 camera_fov = ti.field(dtype=ti.f32, shape=())
 
 
-def set_camera(translation, rotation, fov):
+def set_camera_quat(translation, rotation, fov) -> None:
+    """
+    Set the camera translation, rotation, and FOV, where the rotation is a quaternion.
+    :param translation: The camera translation. (vec3)
+    :param rotation: The camera rotation. (vec4 quaternion)
+    :param fov: The camera vertical FOV, in radians. (scalar)
+    """
     camera_pos[None] = translation
     camera_fov[None] = fov
     
     u, v, w = quaternion_to_basis(rotation)
+    camera_basis_u[None] = u
+    camera_basis_v[None] = v
+    camera_basis_w[None] = w
+
+
+def set_camera_basis(translation, camera_forward, camera_up, fov) -> None:
+    """
+    Set the camera translation, rotation, and FOV, where the rotation is defined by a forward and up vector.
+    :param translation: The camera's translation. (vec3)
+    :param camera_forward: The camera's forward vector. (vec3)
+    :param camera_up: The camera's up vector. (vec3)
+    :param fov: The camera vertical FOV, in radians. (scalar)
+    """
+    
+    camera_pos[None] = translation
+    camera_fov[None] = fov
+    
+    w = -camera_forward / np.linalg.norm(camera_forward)
+    v = camera_up / np.linalg.norm(camera_up)
+    
+    u = np.cross(v, w)
+    u /= np.linalg.norm(u)
+    
+    # re-orthagonalize
+    v = np.cross(w, u)
+    
     camera_basis_u[None] = u
     camera_basis_v[None] = v
     camera_basis_w[None] = w
