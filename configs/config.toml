@@ -20,8 +20,8 @@ samples = 48
 seam_angle_deg = 0
 
 [render.quality.resolution]
-height = 1440
-width = 2560
+height = 1080
+width = 1920
 
 [render.quality.integration]
 max_dphi = 0.0025
@@ -31,8 +31,8 @@ range_limit = 65.0
 max_steps = 10000
 
 [render.camera]
-gltf_path = "resources/short_film/shot_2.glb"  # only supports glb files
-camera_name = "Camera.005"  # the camera name as described in blender
+gltf_path = "resources/short_film/shot_4.glb"  # only supports glb files
+camera_name = "Shot4Camera"  # the camera name as described in blender
 cubemap = 1  # render the scene as a cubemap skybox; 0 for false, 1 for true
 exposure_value = 1.0  # units = stops
 shutter_angle_deg = 180
@@ -56,9 +56,9 @@ show_noise_texture = 0  # If nonzero, uses matplotlib to show the noise texture
 # Higher weight = more influence on final output
 
 scales =  [0.125, 0.25, 0.5, 1.0, 2.00]
-weights = [1.000, 0.75, 0.5, 0.3, 0.25]
+weights = [1.000, 0.75, 0.5, 1.0, 0.75]
 
-# Higher = more contrast in the noise texture. Adjust to taste.
+# Higher = more contrast in the noise texture
 noise_scale = 15.0
 
 [physics.black_hole]

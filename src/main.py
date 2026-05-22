@@ -431,7 +431,11 @@ def combine_cubemap_images(images):
     blit(cubemap_img, images[5], 3 * mini, 0 * mini)
     
     return cubemap_img
-    
+
+
+def clear_field(img):
+    img.fill(0)
+
 
 def render_cubemap(window, canvas, frame_times, shutter_open_time, accretion_time_scale, anim, output_dir):
     camera_forward_vecs = np.array([
@@ -460,6 +464,10 @@ def render_cubemap(window, canvas, frame_times, shutter_open_time, accretion_tim
         spheremap_uv_images = []
         
         for camera_forward, camera_up in zip(camera_forward_vecs, camera_up_vecs):
+            clear_field(linear_image)
+            clear_field(srgb_image)
+            clear_field(spheremap_uv_img)
+            
             for sample_idx in range(config.get("render.quality.samples")):
                 sample_time = t + shutter_open_time * np.random.random()
                 accretion_time = sample_time * accretion_time_scale
