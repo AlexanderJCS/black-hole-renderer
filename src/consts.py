@@ -51,9 +51,6 @@ BRIGHTNESS_MULTIPLIER = 2 ** config.get("render.camera.exposure_value")
 
 CUBEMAP_RENDERING = config.get("render.camera.cubemap")
 
-if config.get("save.formats.png") and CUBEMAP_RENDERING:
-    print(f"WARNING: PNG format not supported with cubemap output. PNG will not be saved.")
-
 IMAGE_HEIGHT_PX = config.get("render.quality.resolution.height")
 
 # In cubemap rendering, the width/height should be the same

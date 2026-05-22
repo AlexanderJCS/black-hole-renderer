@@ -7,8 +7,11 @@ import Imath
 import OpenEXR
 
 
-def write_png(output_dir, frame_idx, img_gpu):
-    image_cpu = np.rot90(img_gpu.to_numpy(), k=1)
+def write_png(output_dir, frame_idx, image):
+    if isinstance(image, np.ndarray):
+        image_cpu = image
+    else:
+        image_cpu = np.rot90(image.to_numpy(), k=1)
     
     # save image
     output_dir.mkdir(exist_ok=True)

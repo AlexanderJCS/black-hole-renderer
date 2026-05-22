@@ -474,10 +474,7 @@ def render_cubemap(window, canvas, frame_times, shutter_open_time, accretion_tim
                 window.show()
                 
                 if not window.running:
-                    break
-            
-            if not window.running:
-                break
+                    return
             
             compute_spheremap_uv_img()
             
@@ -486,6 +483,11 @@ def render_cubemap(window, canvas, frame_times, shutter_open_time, accretion_tim
         
         combined_linear = combine_cubemap_images(linear_images)
         combined_spheremap = combine_cubemap_images(spheremap_uv_images)
+        
+        if config.get("save.formats.png"):
+            # Just use reinhard tonemapping to preview the black hole
+            tonemapped = combined_linear / (combined_linear + 1.0)
+            save.write_png(output_dir, frame, tonemapped)
         
         if config.get("save.formats.openexr"):
             save.write_openexr(output_dir, frame, combined_linear, combined_spheremap)
