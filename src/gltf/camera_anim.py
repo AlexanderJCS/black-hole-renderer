@@ -26,86 +26,49 @@ class CameraAnimation:
         # child_node_idx -> parent_node_idx
         self.parent_map = {}
 
+        # node_idx -> [(anim, channel), ...]  for ALL nodes (not just camera)
+        self.node_channels = {}
+
         self._init_camera_anim()
 
+    # ------------------------------------------------------------------
+    # Public API
+    # ------------------------------------------------------------------
+
     def camera_at_time(self, t):
-        local_translation = np.array(
-            self.initial_translation or [0.0, 0.0, 0.0],
-            dtype=np.float32
-        )
-
-        local_rotation = np.array(
-            self.initial_rotation or [0.0, 0.0, 0.0, 1.0],
-            dtype=np.float32
-        )
-
-        local_scale = np.array(
-            self.initial_scale or [1.0, 1.0, 1.0],
-            dtype=np.float32
-        )
-
-        # Apply animated channels to LOCAL transform
-        for anim, ch in self.channels:
-            sampler = anim.samplers[ch.sampler]
-
-            times = gltf_utils.read_accessor(
-                self.gltf,
-                sampler.input
-            ).flatten()
-
-            values = gltf_utils.read_accessor(
-                self.gltf,
-                sampler.output
-            )
-
-            interp_mode = getattr(sampler, "interpolation", "LINEAR")
-
-            val = gltf_utils.sample_keyframes(
-                times,
-                values,
-                t,
-                path=ch.target.path,
-                interpolation=interp_mode
-            )
-
-            if ch.target.path == "translation":
-                local_translation = val
-
-            elif ch.target.path == "rotation":
-                local_rotation = val / np.linalg.norm(val)
-
-            elif ch.target.path == "scale":
-                local_scale = val
-
-        local_matrix = self._trs_matrix(
-            local_translation,
-            local_rotation,
-            local_scale
+        local_matrix = self._animated_local_matrix(
+            self.camera_node_idx,
+            self.initial_translation,
+            self.initial_rotation,
+            self.initial_scale,
+            self.channels,
+            t,
         )
 
         world_matrix = self._accumulate_parent_transforms(
             self.camera_node_idx,
             local_matrix,
-            t
+            t,
         )
 
         translation, rotation, scale = self._decompose_matrix(world_matrix)
-
         return translation, rotation, scale
+
+    # ------------------------------------------------------------------
+    # Initialisation helpers
+    # ------------------------------------------------------------------
 
     def _init_times(self):
         for anim in self.gltf.animations:
             for sampler in anim.samplers:
                 times = gltf_utils.read_accessor(
-                    self.gltf,
-                    sampler.input
+                    self.gltf, sampler.input
                 ).flatten()
 
                 self.t_initial = (
                     min(self.t_initial, times[0])
                     if self.t_initial else times[0]
                 )
-
                 self.t_final = (
                     max(self.t_final, times[-1])
                     if self.t_final else times[-1]
@@ -117,7 +80,6 @@ class CameraAnimation:
         for node_idx, node in enumerate(self.gltf.nodes):
             if node.camera is None:
                 continue
-
             if node.name != camera_name:
                 continue
 
@@ -125,14 +87,11 @@ class CameraAnimation:
             self.camera_node_idx = node_idx
 
             cam = self.gltf.cameras[node.camera]
-
             if cam.type == "perspective":
                 self.camera_fov = cam.perspective.yfov
                 self.aspect_ratio = cam.perspective.aspectRatio
             else:
-                raise RuntimeError(
-                    "Only perspective cameras are supported"
-                )
+                raise RuntimeError("Only perspective cameras are supported")
 
             break
 
@@ -140,12 +99,22 @@ class CameraAnimation:
             raise ValueError("No camera node in gLTF object")
 
     def _init_animations(self):
+        """
+        Collect animation channels for every node, not just the camera.
+        Camera channels are stored in both self.channels (legacy) and
+        self.node_channels so the rest of the code keeps working.
+        """
         for anim in self.gltf.animations:
             for ch in anim.channels:
-                if ch.target.node != self.camera_node_idx:
+                node_idx = ch.target.node
+                if node_idx is None:
                     continue
 
-                self.channels.append((anim, ch))
+                self.node_channels.setdefault(node_idx, []).append((anim, ch))
+
+                # Keep the original flat list for the camera node
+                if node_idx == self.camera_node_idx:
+                    self.channels.append((anim, ch))
 
     def _init_initial_params(self):
         self.initial_translation = self.camera_node.translation
@@ -156,84 +125,109 @@ class CameraAnimation:
         for parent_idx, node in enumerate(self.gltf.nodes):
             if not node.children:
                 continue
-
             for child_idx in node.children:
                 self.parent_map[child_idx] = parent_idx
 
-    def _accumulate_parent_transforms(
+    # ------------------------------------------------------------------
+    # Transform helpers
+    # ------------------------------------------------------------------
+
+    def _animated_local_matrix(
         self,
         node_idx,
-        local_matrix,
-        t
+        base_translation,
+        base_rotation,
+        base_scale,
+        channels,
+        t,
     ):
-        world = local_matrix
+        """
+        Start from a node's static TRS, then overlay any animated channels
+        for that node at time *t*, and return the resulting 4x4 matrix.
+        """
+        translation = np.array(
+            base_translation or [0.0, 0.0, 0.0], dtype=np.float32
+        )
+        rotation = np.array(
+            base_rotation or [0.0, 0.0, 0.0, 1.0], dtype=np.float32
+        )
+        scale = np.array(
+            base_scale or [1.0, 1.0, 1.0], dtype=np.float32
+        )
 
+        for anim, ch in channels:
+            sampler = anim.samplers[ch.sampler]
+
+            times = gltf_utils.read_accessor(
+                self.gltf, sampler.input
+            ).flatten()
+
+            values = gltf_utils.read_accessor(self.gltf, sampler.output)
+
+            interp_mode = getattr(sampler, "interpolation", "LINEAR")
+
+            val = gltf_utils.sample_keyframes(
+                times, values, t,
+                path=ch.target.path,
+                interpolation=interp_mode,
+            )
+
+            if ch.target.path == "translation":
+                translation = val
+            elif ch.target.path == "rotation":
+                rotation = val / np.linalg.norm(val)
+            elif ch.target.path == "scale":
+                scale = val
+
+        return self._trs_matrix(translation, rotation, scale)
+
+    def _accumulate_parent_transforms(self, node_idx, local_matrix, t):
+        """
+        Walk up the scene hierarchy, sampling each parent's animated
+        transform at time *t* rather than using its static bind pose.
+        """
+        world = local_matrix
         current = node_idx
 
         while current in self.parent_map:
             parent_idx = self.parent_map[current]
             parent_node = self.gltf.nodes[parent_idx]
 
-            parent_translation = np.array(
-                parent_node.translation or [0.0, 0.0, 0.0],
-                dtype=np.float32
+            parent_channels = self.node_channels.get(parent_idx, [])
+
+            parent_matrix = self._animated_local_matrix(
+                parent_idx,
+                parent_node.translation,
+                parent_node.rotation,
+                parent_node.scale,
+                parent_channels,
+                t,
             )
 
-            parent_rotation = np.array(
-                parent_node.rotation or [0.0, 0.0, 0.0, 1.0],
-                dtype=np.float32
-            )
-
-            parent_scale = np.array(
-                parent_node.scale or [1.0, 1.0, 1.0],
-                dtype=np.float32
-            )
-
-            parent_local = self._trs_matrix(
-                parent_translation,
-                parent_rotation,
-                parent_scale
-            )
-
-            world = parent_local @ world
-
+            world = parent_matrix @ world
             current = parent_idx
 
         return world
 
-    def _trs_matrix(
-        self,
-        translation,
-        rotation,
-        scale
-    ):
+    # ------------------------------------------------------------------
+    # Math utilities (unchanged)
+    # ------------------------------------------------------------------
+
+    def _trs_matrix(self, translation, rotation, scale):
         x, y, z, w = rotation
 
-        xx = x * x
-        yy = y * y
-        zz = z * z
-
-        xy = x * y
-        xz = x * z
-        yz = y * z
-
-        wx = w * x
-        wy = w * y
-        wz = w * z
+        xx, yy, zz = x*x, y*y, z*z
+        xy, xz, yz = x*y, x*z, y*z
+        wx, wy, wz = w*x, w*y, w*z
 
         rot = np.array([
-            [1 - 2 * (yy + zz),     2 * (xy - wz),     2 * (xz + wy), 0],
-            [    2 * (xy + wz), 1 - 2 * (xx + zz),     2 * (yz - wx), 0],
-            [    2 * (xz - wy),     2 * (yz + wx), 1 - 2 * (xx + yy), 0],
-            [0, 0, 0, 1]
+            [1 - 2*(yy+zz),     2*(xy-wz),     2*(xz+wy), 0],
+            [    2*(xy+wz), 1 - 2*(xx+zz),     2*(yz-wx), 0],
+            [    2*(xz-wy),     2*(yz+wx), 1 - 2*(xx+yy), 0],
+            [0, 0, 0, 1],
         ], dtype=np.float32)
 
-        scl = np.diag([
-            scale[0],
-            scale[1],
-            scale[2],
-            1.0
-        ]).astype(np.float32)
+        scl = np.diag([scale[0], scale[1], scale[2], 1.0]).astype(np.float32)
 
         trans = np.eye(4, dtype=np.float32)
         trans[:3, 3] = translation
@@ -250,13 +244,11 @@ class CameraAnimation:
         ], dtype=np.float32)
 
         rot_mat = np.zeros((3, 3), dtype=np.float32)
-
         rot_mat[:, 0] = m[:3, 0] / scale[0]
         rot_mat[:, 1] = m[:3, 1] / scale[1]
         rot_mat[:, 2] = m[:3, 2] / scale[2]
 
         rotation = self._matrix_to_quaternion(rot_mat)
-
         return translation, rotation, scale
 
     def _matrix_to_quaternion(self, m):
@@ -291,7 +283,6 @@ class CameraAnimation:
             z = 0.25 * s
 
         q = np.array([x, y, z, w], dtype=np.float32)
-
         return q / np.linalg.norm(q)
 
     def _init_camera_anim(self):

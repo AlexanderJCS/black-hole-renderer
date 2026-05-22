@@ -5,7 +5,7 @@ openexr = 1
 
 [render.quality]
 fps = 24
-samples = 48
+samples = 8
 
 # Due to the hairy ball theorem, there is a discontinuity ("seam") in the skymap UVs.
 # This discontinuity is impossible to get rid of, but we can rotate it to hide the seam by rotating it about the z-axis.
@@ -20,8 +20,8 @@ samples = 48
 seam_angle_deg = 0
 
 [render.quality.resolution]
-height = 1080
-width = 1920
+height = 480
+width = 1080
 
 [render.quality.integration]
 max_dphi = 0.0025
@@ -56,10 +56,10 @@ show_noise_texture = 0  # If nonzero, uses matplotlib to show the noise texture
 # Higher weight = more influence on final output
 
 scales =  [0.125, 0.25, 0.5, 1.0, 2.00]
-weights = [1.000, 0.75, 0.5, 1.0, 0.75]
+weights = [1.000, 0.75, 0.5, 0.3, 0.25]
 
-# Higher = more contrast in the noise texture
-noise_scale = 15.0
+# Higher = more contrast in the noise texture. Adjust to taste.
+noise_scale = 25.0
 
 [physics.black_hole]
 solar_masses = 6.5e9  # M87 mass
