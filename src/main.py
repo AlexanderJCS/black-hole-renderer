@@ -532,6 +532,10 @@ def main():
     else:
         frame = 0
         for t in tqdm(frame_times):
+            clear_field(linear_image)
+            clear_field(srgb_image)
+            clear_field(spheremap_uv_img)
+            
             frame += 1
     
             for sample_idx in range(config.get("render.quality.samples")):  # samples per frame
