@@ -20,8 +20,8 @@ samples = 80
 seam_angle_deg = 0
 
 [render.quality.resolution]
-height = 3840
-width = 2160
+height = 2160
+width = 3840
 
 [render.quality.integration]
 max_dphi = 0.0025
