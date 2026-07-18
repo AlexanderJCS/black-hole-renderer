@@ -5,7 +5,7 @@ openexr = 1
 
 [render.quality]
 fps = 24
-samples = 32
+samples = 80
 
 # Due to the hairy ball theorem, there is a discontinuity ("seam") in the skymap UVs.
 # This discontinuity is impossible to get rid of, but we can rotate it to hide the seam by rotating it about the z-axis.
@@ -20,8 +20,8 @@ samples = 32
 seam_angle_deg = 0
 
 [render.quality.resolution]
-height = 1080
-width = 1920
+height = 3840
+width = 2160
 
 [render.quality.integration]
 max_dphi = 0.0025
@@ -31,7 +31,7 @@ range_limit = 65.0
 max_steps = 10000
 
 [render.camera]
-gltf_path = "resources/short_film/shot_6a.glb"  # only supports glb files
+gltf_path = "resources/short_film/shot_6b.glb"  # only supports glb files
 camera_name = "Camera"  # the camera name as described in blender
 cubemap = 0  # render the scene as a cubemap skybox; 0 for false, 1 for true
 exposure_value = 1.0  # units = stops
