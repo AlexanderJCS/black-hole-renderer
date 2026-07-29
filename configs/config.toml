@@ -5,7 +5,7 @@ openexr = 1
 
 [render.quality]
 fps = 24
-samples = 80
+samples = 65
 
 # Due to the hairy ball theorem, there is a discontinuity ("seam") in the skymap UVs.
 # This discontinuity is impossible to get rid of, but we can rotate it to hide the seam by rotating it about the z-axis.
@@ -20,25 +20,25 @@ samples = 80
 seam_angle_deg = 0
 
 [render.quality.resolution]
-height = 2160
-width = 3840
+height = 720
+width = 1280
 
 [render.quality.integration]
-max_dphi = 0.0025
-ds_target = 0.025
+max_dphi = 0.01
+ds_target = 0.05
 curvature_step_scale = 5.0
 range_limit = 65.0
 max_steps = 10000
 
 [render.camera]
-gltf_path = "resources/short_film/shot_6b.glb"  # only supports glb files
-camera_name = "Camera"  # the camera name as described in blender
+gltf_path = "resources/short_film/shot_x7a_b.glb"  # only supports glb files
+camera_name = "BakedCamera"  # the camera name as described in blender
 cubemap = 0  # render the scene as a cubemap skybox; 0 for false, 1 for true
 exposure_value = 1.0  # units = stops
-shutter_angle_deg = 180
+shutter_angle_deg = 0
 
 [render.accretion]
-time_scale = 1.0e6  # accretion disk time scale. e.g., 10 = 10x faster orbital period
+time_scale = 2.0e6  # accretion disk time scale. e.g., 10 = 10x faster orbital period
 flow_period = 5e6  # flowmap-style period, seconds
 
 [render.accretion.noise]
@@ -59,7 +59,7 @@ scales =  [0.125, 0.25, 0.5, 1.0, 2.00]
 weights = [1.000, 0.75, 0.5, 0.3, 0.25]
 
 # Higher = more contrast in the noise texture. Adjust to taste.
-noise_scale = 17.5
+noise_scale = 15.0
 
 [physics.black_hole]
 solar_masses = 6.5e9  # M87 mass
