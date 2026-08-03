@@ -175,89 +175,112 @@ def simulate_photon(u_0, v_0, max_dphi, ds_target, curvature_step_scale, range_l
     phi = 0.0
     inv_photon_sphere = 1.0 / (1.5 * consts.R_S_NORM)
     inv_range_limit = 1.0 / (range_limit * consts.R_S_NORM)
-    exit_reason = 0  # 0 = max iterations, 1 = hit photon sphere, 2 = escaped range limit, 3 = transmittance too low
+    exit_reason = 0
     transmittance = 1.0
     scattered = 0
-    light = tm.vec3(0.0, 0.0, 0.0)
+    light = tm.vec3(0.0)
 
-    # initial position
     prev_coords_3d = (1.0 / u) * (e_r * tm.cos(phi) + e_t * tm.sin(phi))
 
     for i in range(max_steps):
-        # choose angle step so arc length ~ ds_target: dphi = ds_target / r = ds_target * u
+        # choose angle step so arc length ~ ds_target
         dphi_local = ds_target * u
-        
-        # I tried using both dv_dphi and v as indicators of what provides a better-looking result, and I found that
-        #  using v only provides fewer artifacts for the same FPS. So that's what I'm using.
-        #  I can extend this in the future to only add this when my coords are near y=0, since otherwise the simulation
-        #  doesn't need this extra accuracy bump. More tuning is needed.
-        # _, dv_phi = relativity.black_hole_ode(u, v)
         dphi_local /= 1.0 + curvature_step_scale * abs(v)
-        
-        # clamp for stability
         dphi_local = tm.clamp(dphi_local, 1e-5, max_dphi)
 
-        # integrate by adaptive angle
+        # integrate
         u_next, v_next = integrate_rk4(u, v, dphi_local)
 
         phi_next = phi + dphi_local
-        coords_3d = (1.0 / u_next) * (e_r * tm.cos(phi_next) + e_t * tm.sin(phi_next))
+        coords_next = (1.0 / u_next) * (
+            e_r * tm.cos(phi_next) +
+            e_t * tm.sin(phi_next)
+        )
 
-        delta_3d = coords_3d - prev_coords_3d
+        delta_3d = coords_next - prev_coords_3d
         ds = tm.length(delta_3d)
-        observer_dir = tm.normalize(-delta_3d)  # due to curved spacetime this is *not* camera_pos - coords_3d
 
-        # Set sigma_t to 1.0 to prevent false divide by 0 warnings
-        sigma_a, sigma_s, sigma_t, rgb, emission = 0.0, 0.0, 1.0, tm.vec3(0.0), tm.vec3(0.0)
-        
+        sigma_a, sigma_s, sigma_t = 0.0, 0.0, 1.0
+        rgb = tm.vec3(0.0)
+        emission = 0.0
+
         if accretion_disk:
-            sigma_a, sigma_s, sigma_t, rgb, emission = sample_medium(coords_3d, u_next, observer_dir, t)
-        
+            # Randomize where along the segment we evaluate the medium.
+            # This removes coherent radial banding while remaining unbiased.
+            sample_frac = ti.random()
+
+            sample_coords = prev_coords_3d + sample_frac * delta_3d
+            sample_u = 1.0 / tm.length(sample_coords)
+            observer_dir = tm.normalize(-sample_coords)
+
+            sigma_a, sigma_s, sigma_t, rgb, emission = sample_medium(
+                sample_coords,
+                sample_u,
+                observer_dir,
+                t
+            )
+
         if sigma_t > 1e-8 and accretion_disk:
             s = -tm.log(1.0 - ti.random()) / sigma_t
-            
+
             if s >= ds:
                 # no interaction inside this step
-                # analytic ∫ T * emission dx over ds (avoids small-step approximation)
                 w = (1.0 - tm.exp(-sigma_t * ds)) / sigma_t
                 light += transmittance * w * rgb * emission
                 transmittance *= tm.exp(-sigma_t * ds)
+
             else:
-                # interaction occurs at distance s along the step
-                # analytic ∫ T * emission dx over ds (avoids small-step approximation)
+                # interaction occurs inside this segment
                 frac = s / ds
                 interact_pos = prev_coords_3d + delta_3d * frac
-                
+
                 w = (1.0 - tm.exp(-sigma_t * s)) / sigma_t
                 light += transmittance * w * rgb * emission
                 transmittance *= tm.exp(-sigma_t * s)
-                
-                scattered, e_r, e_t, u_next, v_next = handle_interaction(interact_pos, sigma_s, sigma_t, e_r, e_t)
-                
-                if not scattered:  # absorbed
+
+                scattered, e_r, e_t, u_next, v_next = handle_interaction(
+                    interact_pos,
+                    sigma_s,
+                    sigma_t,
+                    e_r,
+                    e_t
+                )
+
+                if not scattered:
                     transmittance = 0.0
-                else:  # scattered
+                else:
                     scattered = 1
                     phi_next = 0.0
-                    coords_3d = interact_pos
-                
-        prev_coords_3d, prev_v, prev_phi = coords_3d, v, phi
+                    coords_next = interact_pos
+
+        prev_coords_3d = coords_next
         u, v, phi = u_next, v_next, phi_next
 
         if transmittance < 1e-3:
             exit_reason = 3
             break
+
         if u > inv_photon_sphere:
             exit_reason = 1
-            transmittance = 0.0  # transparency doesn't matter after hitting photon sphere since light doesn't escape
+            transmittance = 0.0
             break
 
-        moving_away = tm.dot(delta_3d, coords_3d) > 0.0
+        moving_away = tm.dot(delta_3d, coords_next) > 0.0
         if u < inv_range_limit and moving_away:
             exit_reason = 2
             break
 
-    return SimulationResult(u, v, phi, light, transmittance, exit_reason, scattered, e_r, e_t)
+    return SimulationResult(
+        u,
+        v,
+        phi,
+        light,
+        transmittance,
+        exit_reason,
+        scattered,
+        e_r,
+        e_t
+    )
 
 
 @ti.func
