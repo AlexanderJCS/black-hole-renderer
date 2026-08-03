@@ -1,0 +1,76 @@
+[save.formats]
+# 1 to save in the format, 0 to not save in the format
+png = 0
+openexr = 1
+
+[render.quality]
+fps = 24
+samples = 48
+
+# Due to the hairy ball theorem, there is a discontinuity ("seam") in the skymap UVs.
+# This discontinuity is impossible to get rid of, but we can rotate it to hide the seam by rotating it about the z-axis.
+# This is useful if you know, for example, that the camera mostly points in the +X direction. Then you can rotate the
+# seam so it's not in the camera frame.
+
+# Here is a table describing the seam location as a function of the seam angle
+# +X axis - 0 deg
+# +Y axis - 90 deg
+# -X axis - 180 deg
+# -Y axis - 270 deg
+seam_angle_deg = 0
+
+[render.quality.resolution]
+height = 2160
+width = 3840
+
+[render.quality.integration]
+max_dphi = 0.02
+ds_target = 0.1
+curvature_step_scale = 5.0
+range_limit = 65.0
+max_steps = 10000
+
+[render.camera]
+gltf_path = "resources/short_film/shot_7a.glb"  # only supports glb files
+camera_name = "BakedCamera"  # the camera name as described in blender
+cubemap = 0  # render the scene as a cubemap skybox; 0 for false, 1 for true
+exposure_value = 1.0  # units = stops
+shutter_angle_deg = 180
+
+[render.accretion]
+time_scale = 1.0e6  # accretion disk time scale. e.g., 10 = 10x faster orbital period
+flow_period = 5e6  # flowmap-style period, seconds
+
+[render.accretion.noise]
+angular_scale = 256  # must be int; higher = more detail
+radial_scale = 5.0
+img_size = 2048
+range = [100, 1]  # [radial range, angular range]. not recommended to change
+
+[debug]
+show_noise_texture = 0  # If nonzero, uses matplotlib to show the noise texture
+
+[render.accretion.noise.octaves]
+# Length of octave scales and weights must be equal. 4 octaves are recommended to balance perf and quality.
+# Lower scale = more "zoomed in"
+# Higher weight = more influence on final output
+
+scales =  [0.125, 0.25, 0.5, 1.0, 2.00]
+weights = [1.000, 0.75, 0.5, 0.3, 0.25]
+
+# Higher = more contrast in the noise texture. Adjust to taste.
+noise_scale = 15.0
+
+[physics.black_hole]
+solar_masses = 6.5e9  # M87 mass
+
+[physics.accretion]
+absorption = 5.0  # absorption coefficient multiplier
+rate = 0.1  # 0.1 * eddington accretion rate
+
+[physics.accretion.taper]
+# Taper off the accretion disk as you get farther away.
+# Units: Schwarzchild Radii
+
+start = 35.0
+end = 65.0
