@@ -79,7 +79,7 @@ def accretion_noise_at(theta_radians, t, r):
 @ti.func
 def sample_medium(coords_3d, u_next, observer_dir, t):
     height = 0.25
-
+    
     r = tm.length(coords_3d.xz)
     taper = accretion.accretion_taper(r)
     sigma_a = accretion.accretion_density(coords_3d, r, height, taper)
@@ -92,21 +92,21 @@ def sample_medium(coords_3d, u_next, observer_dir, t):
     if sigma_a > 0.0:
         # Falloff to remove harsh edges at the y-boundary and the ISCO
         sigma = height / 3.0
-
+        
         # Remove harsh boundary at ISCO by adding a taper between [R_ISCO, R_ISCO + 1].
         #  This has the side effect of making the ISCO look larger than it actually is, but I think it's a fair tradeoff
         #  especially since the accretion disk is prioritizing artistic effects over physical accuracy anyway.
         isco_multiplier = tm.smoothstep(consts.R_ISCO_SIM, consts.R_ISCO_SIM + 1.0, r)
         isco_multiplier = max(isco_multiplier, 1e-6)  # avoid divide by 0
-
+        
         # Taper off y-value at the accretion taper
         taper_multiplier = taper
-
+        
         # Gaussian falloff as you get farther away from y=0
         y_falloff = tm.exp(-0.5 * (abs(coords_3d.y) / (sigma * isco_multiplier * taper_multiplier)) ** 2)
-
+        
         sigma_a *= y_falloff
-
+        
         theta = tm.atan2(coords_3d.z, coords_3d.x) + tm.pi
         
         flow_period_val = flow_period_gpu[None]
@@ -114,14 +114,14 @@ def sample_medium(coords_3d, u_next, observer_dir, t):
         n1 = accretion_noise_at(theta, t % flow_period_val, r)
         n2 = accretion_noise_at(theta, (t + flow_period_val / 2) % flow_period_val, r)
         blend = 0.5 * (1 + tm.cos((t % flow_period_val) / flow_period_val * 2 * tm.pi))
-
+        
         noise = tm.mix(n1, n2, blend)
         # Noise can still sometimes be negative or zero, which causes artifacts. I'm putting it through a softplus
         #  function to smoothly clamp it.
-
+        
         if noise < 5:  # If noise > 5, then y=x is sufficiently close to y=log(1.5 + exp(x)) and we can skip this
             noise = tm.log(1.5 + tm.exp(noise))
-
+        
         sigma_a *= noise
         
         sigma_s = sigma_a
@@ -165,122 +165,100 @@ def handle_interaction(interact_pos, sigma_s, sigma_t, e_r, e_t):
         
         u_new = 1.0 / r_norm
         v_new = -tm.dot(new_dir, e_r_new) / (r_norm * dir_dot_et)
-        
+    
     return scatter, e_r_new, e_t_new, u_new, v_new
 
 
 @ti.func
-def simulate_photon(u_0, v_0, max_dphi, ds_target, curvature_step_scale, range_limit, max_steps, e_r, e_t, t, accretion_disk=1) -> SimulationResult:
+def simulate_photon(u_0, v_0, max_dphi, ds_target, curvature_step_scale, range_limit, max_steps, e_r, e_t, t,
+                    accretion_disk=1) -> SimulationResult:
     u, v = u_0, v_0
     phi = 0.0
     inv_photon_sphere = 1.0 / (1.5 * consts.R_S_NORM)
     inv_range_limit = 1.0 / (range_limit * consts.R_S_NORM)
-    exit_reason = 0
+    exit_reason = 0  # 0 = max iterations, 1 = hit photon sphere, 2 = escaped range limit, 3 = transmittance too low
     transmittance = 1.0
     scattered = 0
-    light = tm.vec3(0.0)
-
+    light = tm.vec3(0.0, 0.0, 0.0)
+    
+    # initial position
     prev_coords_3d = (1.0 / u) * (e_r * tm.cos(phi) + e_t * tm.sin(phi))
-
+    
     for i in range(max_steps):
-        # choose angle step so arc length ~ ds_target
+        # choose angle step so arc length ~ ds_target: dphi = ds_target / r = ds_target * u
         dphi_local = ds_target * u
+        
+        # I tried using both dv_dphi and v as indicators of what provides a better-looking result, and I found that
+        #  using v only provides fewer artifacts for the same FPS. So that's what I'm using.
+        #  I can extend this in the future to only add this when my coords are near y=0, since otherwise the simulation
+        #  doesn't need this extra accuracy bump. More tuning is needed.
+        # _, dv_phi = relativity.black_hole_ode(u, v)
         dphi_local /= 1.0 + curvature_step_scale * abs(v)
+        
+        # clamp for stability
         dphi_local = tm.clamp(dphi_local, 1e-5, max_dphi)
-
-        # integrate
+        
+        # integrate by adaptive angle
         u_next, v_next = integrate_rk4(u, v, dphi_local)
-
+        
         phi_next = phi + dphi_local
-        coords_next = (1.0 / u_next) * (
-            e_r * tm.cos(phi_next) +
-            e_t * tm.sin(phi_next)
-        )
-
-        delta_3d = coords_next - prev_coords_3d
+        coords_3d = (1.0 / u_next) * (e_r * tm.cos(phi_next) + e_t * tm.sin(phi_next))
+        
+        delta_3d = coords_3d - prev_coords_3d
         ds = tm.length(delta_3d)
-
-        sigma_a, sigma_s, sigma_t = 0.0, 0.0, 1.0
-        rgb = tm.vec3(0.0)
-        emission = 0.0
-
+        observer_dir = tm.normalize(-delta_3d)  # due to curved spacetime this is *not* camera_pos - coords_3d
+        
+        # Set sigma_t to 1.0 to prevent false divide by 0 warnings
+        sigma_a, sigma_s, sigma_t, rgb, emission = 0.0, 0.0, 1.0, tm.vec3(0.0), tm.vec3(0.0)
+        
         if accretion_disk:
-            # Randomize where along the segment we evaluate the medium.
-            # This removes coherent radial banding while remaining unbiased.
-            sample_frac = ti.random()
-
-            sample_coords = prev_coords_3d + sample_frac * delta_3d
-            sample_u = 1.0 / tm.length(sample_coords)
-            observer_dir = tm.normalize(-sample_coords)
-
-            sigma_a, sigma_s, sigma_t, rgb, emission = sample_medium(
-                sample_coords,
-                sample_u,
-                observer_dir,
-                t
-            )
-
+            sigma_a, sigma_s, sigma_t, rgb, emission = sample_medium(coords_3d, u_next, observer_dir, t)
+        
         if sigma_t > 1e-8 and accretion_disk:
             s = -tm.log(1.0 - ti.random()) / sigma_t
-
+            
             if s >= ds:
                 # no interaction inside this step
+                # analytic ∫ T * emission dx over ds (avoids small-step approximation)
                 w = (1.0 - tm.exp(-sigma_t * ds)) / sigma_t
                 light += transmittance * w * rgb * emission
                 transmittance *= tm.exp(-sigma_t * ds)
-
             else:
-                # interaction occurs inside this segment
+                # interaction occurs at distance s along the step
+                # analytic ∫ T * emission dx over ds (avoids small-step approximation)
                 frac = s / ds
                 interact_pos = prev_coords_3d + delta_3d * frac
-
+                
                 w = (1.0 - tm.exp(-sigma_t * s)) / sigma_t
                 light += transmittance * w * rgb * emission
                 transmittance *= tm.exp(-sigma_t * s)
-
-                scattered, e_r, e_t, u_next, v_next = handle_interaction(
-                    interact_pos,
-                    sigma_s,
-                    sigma_t,
-                    e_r,
-                    e_t
-                )
-
-                if not scattered:
+                
+                scattered, e_r, e_t, u_next, v_next = handle_interaction(interact_pos, sigma_s, sigma_t, e_r, e_t)
+                
+                if not scattered:  # absorbed
                     transmittance = 0.0
-                else:
+                else:  # scattered
                     scattered = 1
                     phi_next = 0.0
-                    coords_next = interact_pos
-
-        prev_coords_3d = coords_next
+                    coords_3d = interact_pos
+        
+        prev_coords_3d, prev_v, prev_phi = coords_3d, v, phi
         u, v, phi = u_next, v_next, phi_next
-
+        
         if transmittance < 1e-3:
             exit_reason = 3
             break
-
         if u > inv_photon_sphere:
             exit_reason = 1
-            transmittance = 0.0
+            transmittance = 0.0  # transparency doesn't matter after hitting photon sphere since light doesn't escape
             break
-
-        moving_away = tm.dot(delta_3d, coords_next) > 0.0
+        
+        moving_away = tm.dot(delta_3d, coords_3d) > 0.0
         if u < inv_range_limit and moving_away:
             exit_reason = 2
             break
-
-    return SimulationResult(
-        u,
-        v,
-        phi,
-        light,
-        transmittance,
-        exit_reason,
-        scattered,
-        e_r,
-        e_t
-    )
+    
+    return SimulationResult(u, v, phi, light, transmittance, exit_reason, scattered, e_r, e_t)
 
 
 @ti.func
@@ -393,16 +371,16 @@ def render(sample_idx: ti.i32, t: ti.f32):
         final_dir_3d = result_ray_dir(result)
         final_color = tm.vec4(
             result.light * consts.BRIGHTNESS_MULTIPLIER,
-
+            
             # Hack: if the light scattered in the medium, the alpha = 1.0. This is because scattered rays can sample
             #  the skybox in any direction. Since we're using a space skybox, where it averages out to essentially black
             #  we can just set alpha to 1.0 to make sure we capture the light from the skybox.
             #  This is not physically accurate.
             1.0 - result.final_transmittance if not result.scattered else 1.0
         )
-
+        
         any_nans = any(tm.isnan(final_color)) or any(tm.isnan(final_dir_3d))
-
+        
         if not any_nans:
             accumulate(linear_image, x, y, sample_idx, final_color)
 
@@ -522,7 +500,7 @@ def render_cubemap(window, canvas, frame_times, shutter_open_time, accretion_tim
         
         if config.get("save.formats.openexr"):
             save.write_openexr(output_dir, frame, combined_linear, combined_spheremap)
-            
+
 
 def main():
     camera_data = GLTF2().load_binary(config.get("render.camera.gltf_path"))
@@ -588,6 +566,7 @@ def main():
                 compute_spheremap_uv_img()  # Only compute ray dir img if we will need it. PNG does not use it.
                 
                 save.write_openexr(output_dir, frame, linear_image, spheremap_uv_img)
+
 
 if __name__ == "__main__":
     main()
